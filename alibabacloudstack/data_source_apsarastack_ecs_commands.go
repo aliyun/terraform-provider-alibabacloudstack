@@ -127,6 +127,15 @@ func dataSourceAlibabacloudStackEcsCommandsRead(d *schema.ResourceData, meta int
 		nameRegex = r
 	}
 
+	var nameFilter string
+	if v, ok := d.GetOk("name"); ok {
+		nameFilter = v.(string)
+	}
+	var typeFilter string
+	if v, ok := d.GetOk("type"); ok {
+		typeFilter = v.(string)
+	}
+
 	idsMap := getIdsStringFilter(d)
 
 	for {
@@ -145,6 +154,16 @@ func dataSourceAlibabacloudStackEcsCommandsRead(d *schema.ResourceData, meta int
 			item := v.(map[string]interface{})
 			if nameRegex != nil {
 				if !nameRegex.MatchString(fmt.Sprint(item["Name"])) {
+					continue
+				}
+			}
+			if nameFilter != "" {
+				if fmt.Sprint(item["Name"]) != nameFilter {
+					continue
+				}
+			}
+			if typeFilter != "" {
+				if fmt.Sprint(item["Type"]) != typeFilter {
 					continue
 				}
 			}
@@ -172,6 +191,12 @@ func dataSourceAlibabacloudStackEcsCommandsRead(d *schema.ResourceData, meta int
 		} else {
 			command_content = string(decodedBytes)
 		}
+		var parameterNames []interface{}
+		if pn, ok := object["ParameterNames"].(map[string]interface{}); ok {
+			if pnList, ok := pn["ParameterName"].([]interface{}); ok {
+				parameterNames = pnList
+			}
+		}
 		mapping := map[string]interface{}{
 			"command_content":  command_content,
 			"id":               fmt.Sprint(object["CommandId"]),
@@ -179,7 +204,7 @@ func dataSourceAlibabacloudStackEcsCommandsRead(d *schema.ResourceData, meta int
 			"description":      object["Description"],
 			"enable_parameter": object["EnableParameter"],
 			"name":             object["Name"],
-			"parameter_names":  object["ParameterNames"].(map[string]interface{})["ParameterName"],
+			"parameter_names":  parameterNames,
 			"timeout":          object["Timeout"],
 			"type":             object["Type"],
 			"working_dir":      object["WorkingDir"],
