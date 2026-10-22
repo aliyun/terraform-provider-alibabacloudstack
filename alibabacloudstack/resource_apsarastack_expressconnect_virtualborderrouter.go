@@ -87,9 +87,10 @@ func resourceAlibabacloudStackExpressConnectVirtualBorderRouter() *schema.Resour
 				Required: true,
 			},
 			"physical_connection_id": {
-				Type:     schema.TypeString,
-				Required: true,
-				ForceNew: true,
+				Type:         schema.TypeString,
+				Required:     true,
+				ForceNew:     true,
+				ValidateFunc: validation.StringIsNotEmpty,
 			},
 			"status": {
 				Type:         schema.TypeString,
