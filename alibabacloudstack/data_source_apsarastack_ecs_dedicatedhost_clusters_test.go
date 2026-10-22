@@ -7,7 +7,7 @@ import (
 
 func TestAccAlibabacloudStackEcsDedicatedHostsClusterDataSource(t *testing.T) {
 	rand := getAccTestRandInt(1000000, 9999999)
-	resourceId := "data.alibabacloudstack_ecs_dedicated_host_cluster.default"
+	resourceId := "data.alibabacloudstack_ecs_dedicated_host_clusters.default"
 	name := fmt.Sprintf("tf_testAccEcsDedicatedHostsClusterDataSource_%d", rand)
 	testAccConfig := dataSourceTestAccConfigFunc(resourceId, name, dataSourceEcsDedicatedHostsClusterConfigDependence)
 
