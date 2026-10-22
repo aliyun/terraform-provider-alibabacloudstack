@@ -128,7 +128,7 @@ func dataSourceAlibabacloudStackApiGatewayV2CascadeLinksRead(d *schema.ResourceD
 		}
 
 		if len(idsMap) > 0 {
-			if _, existed := item["linkId"].(string); !existed {
+			if _, existed := idsMap[linkId]; !existed {
 				continue
 			}
 		}
