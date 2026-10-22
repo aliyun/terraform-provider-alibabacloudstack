@@ -74,7 +74,7 @@ func TestAccAlibabacloudStackMaxcomputeCu_DataSource(t *testing.T) {
 func dataSourceMaxcomputeCusConfigDependence(name string) string {
 	return fmt.Sprintf(`
 data "alibabacloudstack_maxcompute_clusters" "default" {
-  name_regex = "HYBRIDODPSCLUSTER-.*"
+  name_regex = "HYBRIDODPS.*CLUSTER-.*"
 }
 
 resource "alibabacloudstack_maxcompute_cu" "default" {
