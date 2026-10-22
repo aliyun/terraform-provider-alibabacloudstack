@@ -2,7 +2,6 @@ package alibabacloudstack
 
 import (
 	"encoding/json"
-	"log"
 	"regexp"
 	"strconv"
 
@@ -198,16 +197,19 @@ func dataSourceAlibabacloudStackDisksRead(d *schema.ResourceData, meta interface
 		if err != nil {
 			return errmsgs.WrapErrorf(err, errmsgs.DataDefaultErrorMsg, "alibabacloudstack_disks", request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR)
 		}
-		Disks := resp["Disks"].(map[string]interface{})["Disk"].([]interface{})
-		log.Printf("ecsDescribeDisk25 %v", bresponse)
-		if bresponse == nil || len(Disks) < 1 {
+		disksMap, ok := resp["Disks"].(map[string]interface{})
+		if !ok || disksMap == nil {
 			break
 		}
-		for _, disk := range Disks {
+		disksList, ok := disksMap["Disk"].([]interface{})
+		if !ok || len(disksList) < 1 {
+			break
+		}
+		for _, disk := range disksList {
 			allDisks = append(allDisks, disk)
 		}
 
-		if len(Disks) < 50 {
+		if len(disksList) < 50 {
 			break
 		}
 
@@ -218,29 +220,32 @@ func dataSourceAlibabacloudStackDisksRead(d *schema.ResourceData, meta interface
 
 	var filteredDisksTemp []interface{}
 
-	nameRegex, ok := d.GetOk("name_regex")
+	nameRegex, nameRegexOk := d.GetOk("name_regex")
 
 	if v, ok := d.GetOk("type"); ok && (v.(string) == "system" || v.(string) == "data") {
-		log.Printf("entered ")
 		for _, disk := range allDisks {
-			if disk.(map[string]interface{})["Type"].(string) == v.(string) {
-				filteredDisksTemp = append(filteredDisksTemp, disk)
+			if diskMap, ok := disk.(map[string]interface{}); ok {
+				if diskType, ok := diskMap["Type"].(string); ok && diskType == v.(string) {
+					filteredDisksTemp = append(filteredDisksTemp, disk)
+				}
 			}
 		}
-		log.Printf("filtereddisks %v", filteredDisksTemp)
 		allDisks = filteredDisksTemp
 		filteredDisksTemp = make([]interface{}, 0)
 	}
-	if ok && nameRegex.(string) != "" {
+	if nameRegexOk && nameRegex.(string) != "" {
 		var r *regexp.Regexp
-		if nameRegex != "" {
-			r = regexp.MustCompile(nameRegex.(string))
+		if nameRegexStr, ok := nameRegex.(string); ok && nameRegexStr != "" {
+			r = regexp.MustCompile(nameRegexStr)
 		}
 		for _, disk := range allDisks {
-			if r != nil && !r.MatchString(disk.(map[string]interface{})["DiskName"].(string)) {
-				continue
+			if diskMap, ok := disk.(map[string]interface{}); ok {
+				diskName, _ := diskMap["DiskName"].(string)
+				if r != nil && !r.MatchString(diskName) {
+					continue
+				}
+				filteredDisksTemp = append(filteredDisksTemp, disk)
 			}
-			filteredDisksTemp = append(filteredDisksTemp, disk)
 		}
 	} else {
 		filteredDisksTemp = allDisks
@@ -255,42 +260,46 @@ func disksDescriptionAttributes(d *schema.ResourceData, disks []interface{}, met
 	for _, diskdata := range disks {
 		disk := diskdata.(map[string]interface{})
 		var tag []ecs.Tag
-		tags := disk["Tags"].(map[string]interface{})
-		if len(tags["Tag"].([]interface{})) > 0 {
-			for _, v := range tags["Tag"].([]interface{}) {
-				if v != nil {
-					v = v.(map[string]interface{})
-
-					tag = append(tag, ecs.Tag{
-						TagKey:   v.(map[string]interface{})["TagKey"].(string),
-						TagValue: v.(map[string]interface{})["TagValue"].(string),
-					})
+		if tagsRaw, ok := disk["Tags"].(map[string]interface{}); ok && tagsRaw != nil {
+			if tagList, ok := tagsRaw["Tag"].([]interface{}); ok && len(tagList) > 0 {
+				for _, v := range tagList {
+					if v != nil {
+						tagMap, ok := v.(map[string]interface{})
+						if !ok {
+							continue
+						}
+						tagKey, _ := tagMap["TagKey"].(string)
+						tagValue, _ := tagMap["TagValue"].(string)
+						tag = append(tag, ecs.Tag{
+							TagKey:   tagKey,
+							TagValue: tagValue,
+						})
+					}
 				}
 			}
 		}
 		mapping := map[string]interface{}{
-
-			"id":                disk["DiskId"].(string),
-			"name":              disk["DiskName"].(string),
-			"description":       disk["Description"].(string),
-			"region_id":         disk["RegionId"].(string),
-			"availability_zone": disk["ZoneId"].(string),
-			"status":            disk["Status"].(string),
-			"type":              disk["Type"].(string),
-			"category":          disk["Category"].(string),
-			"size":              disk["Size"].(float64),
-			"image_id":          disk["ImageId"].(string),
-			"snapshot_id":       disk["SourceSnapshotId"].(string),
-			"instance_id":       disk["InstanceId"].(string),
-			"creation_time":     disk["CreationTime"].(string),
-			"attached_time":     disk["AttachedTime"].(string),
-			"detached_time":     disk["DetachedTime"].(string),
-			"expiration_time":   disk["ExpiredTime"].(string),
-			"storage_set_id":    disk["StorageSetId"].(string),
-			"kms_key_id":        disk["KMSKeyId"].(string),
+			"id":                getStringValue(disk, "DiskId"),
+			"name":              getStringValue(disk, "DiskName"),
+			"description":       getStringValue(disk, "Description"),
+			"region_id":         getStringValue(disk, "RegionId"),
+			"availability_zone": getStringValue(disk, "ZoneId"),
+			"status":            getStringValue(disk, "Status"),
+			"type":              getStringValue(disk, "Type"),
+			"category":          getStringValue(disk, "Category"),
+			"size":              getIntValue(disk, "Size"),
+			"image_id":          getStringValue(disk, "ImageId"),
+			"snapshot_id":       getStringValue(disk, "SourceSnapshotId"),
+			"instance_id":       getStringValue(disk, "InstanceId"),
+			"creation_time":     getStringValue(disk, "CreationTime"),
+			"attached_time":     getStringValue(disk, "AttachedTime"),
+			"detached_time":     getStringValue(disk, "DetachedTime"),
+			"expiration_time":   getStringValue(disk, "ExpiredTime"),
+			"storage_set_id":    getStringValue(disk, "StorageSetId"),
+			"kms_key_id":        getStringValue(disk, "KMSKeyId"),
 			"tags":              ecsTagsToMap(tag),
 		}
-		ids = append(ids, disk["DiskId"].(string))
+		ids = append(ids, getStringValue(disk, "DiskId"))
 		s = append(s, mapping)
 	}
 
@@ -309,4 +318,27 @@ func disksDescriptionAttributes(d *schema.ResourceData, disks []interface{}, met
 		}
 	}
 	return nil
+}
+
+func getStringValue(m map[string]interface{}, key string) string {
+	if v, ok := m[key]; ok {
+		if s, ok := v.(string); ok {
+			return s
+		}
+	}
+	return ""
+}
+
+func getIntValue(m map[string]interface{}, key string) int {
+	if v, ok := m[key]; ok {
+		switch val := v.(type) {
+		case int:
+			return val
+		case float64:
+			return int(val)
+		case int64:
+			return int(val)
+		}
+	}
+	return 0
 }
