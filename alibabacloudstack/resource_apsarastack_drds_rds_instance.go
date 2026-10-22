@@ -115,7 +115,9 @@ func resourceAlibabacloudStackDrdsRdsInstnaceCreate(d *schema.ResourceData, meta
 	if err != nil {
 		errmsg := ""
 		if request != nil {
-			errmsg = request["Message"].(string)
+			if msg, ok := request["Message"].(string); ok {
+				errmsg = msg
+			}
 		}
 		return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_drds_database", "CreateDrdsDB", errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
 	}
@@ -193,7 +195,9 @@ func resourceAlibabacloudStackDrdsRdsInstnaceRead(d *schema.ResourceData, meta i
 		d.Set("rds_instance_id", parts[1])
 	}
 
-	d.Set("db_instance_storage", response["DBInstanceStorage"])
+	if v, err := response["DBInstanceStorage"].(json.Number).Int64(); err == nil {
+		d.Set("db_instance_storage", int(v))
+	}
 	d.Set("create_time", response["ExpireTime"])
 	if v, err := response["DBInstanceStatus"].(json.Number).Int64(); err != nil {
 		return err

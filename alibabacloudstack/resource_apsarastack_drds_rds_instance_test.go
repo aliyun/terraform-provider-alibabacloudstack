@@ -40,11 +40,12 @@ func TestAccAlibabacloudStackDrdsRdsInstance_basic0(t *testing.T) {
 	ResourceTest(t, resource.TestCase{
 		PreCheck: func() {
 			testAccPreCheck(t, resourceId)
+			testAccPreCheckDrdsInstanceExists(t)
 		},
 		// module name
-		IDRefreshName:     resourceId,
-		Providers:         testAccProviders,
-		CheckDestroy:      nil,
+		IDRefreshName: resourceId,
+		Providers:     testAccProviders,
+		CheckDestroy:  nil,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccConfig(map[string]interface{}{
@@ -83,6 +84,7 @@ func TestAccAlibabacloudStackDrdsRdsInstance_basic0(t *testing.T) {
 }
 
 func resourceDrdsRdsDependence(name string) string {
+	existedDrdsId := os.Getenv("ALIBABACLOUDSTACK_TEST_EXISTED_DRDS_ID")
 	return fmt.Sprintf(`
 
 	variable "name" {
@@ -93,31 +95,35 @@ func resourceDrdsRdsDependence(name string) string {
 		default = "%s"
 	}
 	
-	locals {
-		create_drds_instance_count = var.existed_drds_instance == "" ? 1: 0
+	data "alibabacloudstack_drds_instances" "default" {
+		count = var.existed_drds_instance == "" ? 1 : 0
 	}
 	
-	variable "instance_series" {
-		default = "drds.sn2.4c16g"
+	locals {
+		existing_drds_id = var.existed_drds_instance != "" ? var.existed_drds_instance : (length(data.alibabacloudstack_drds_instances.default) > 0 && length(data.alibabacloudstack_drds_instances.default[0].ids) > 0 ? data.alibabacloudstack_drds_instances.default[0].ids[0] : "")
+		create_drds_instance_count = local.existing_drds_id == "" ? 1 : 0
 	}
 	
 	%s
+	
+	data "alibabacloudstack_drds_instance_specifications" "default" {
+		sorted_by = "CPU"
+	}
 	
 	resource "alibabacloudstack_drds_instance" "default" {
 		count                = local.create_drds_instance_count
 		description          = "${var.name}"
 		zone_id              = "${alibabacloudstack_vpc_vswitch.default.availability_zone}"
-		instance_series      = "${var.instance_series}"
 		instance_charge_type = "PostPaid"
 		vswitch_id           = "${alibabacloudstack_vpc_vswitch.default.id}"
-		specification        = "drds.sn2.4c16g.8C32G"
+		specification        = "${data.alibabacloudstack_drds_instance_specifications.default.specifications.0.id}"
 	}
 	
 	locals {
-		drds_instance_id = var.existed_drds_instance == "" ? alibabacloudstack_drds_instance.default.0.id: var.existed_drds_instance
+		drds_instance_id = local.existing_drds_id != "" ? local.existing_drds_id : alibabacloudstack_drds_instance.default.0.id
 	}
 	
-`, name, os.Getenv("ALIBABACLOUDSTACK_TEST_EXISTED_DRDS_ID"), VSwitchCommonTestCase)
+`, name, existedDrdsId, VSwitchCommonTestCase)
 }
 
 var drdsRdsbasicMap = map[string]string{
