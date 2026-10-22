@@ -8,6 +8,14 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
+func toIntOrZero(v interface{}) int {
+	n, err := toInt(v)
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
 func dataSourceAlibabacloudStackRdsInstanceTypes() *schema.Resource {
 	return &schema.Resource{
 		Read: dataSourceAlibabacloudStackRdsInstanceTypesRead,
@@ -168,26 +176,11 @@ func dataSourceAlibabacloudStackRdsInstanceTypesRead(d *schema.ResourceData, met
 		if _, exists := existedId[id]; exists {
 			continue
 		}
-		cpu, err := toInt(data["cpu"])
-		if err != nil {
-			return err
-		}
-		memory, err := toInt(data["memory"])
-		if err != nil {
-			return err
-		}
-		connections, err := toInt(data["connections"])
-		if err != nil {
-			return err
-		}
-		storageMin, err := toInt(data["storageMin"])
-		if err != nil {
-			return err
-		}
-		storageMax, err := toInt(data["storageMax"])
-		if err != nil {
-			return err
-		}
+		cpu := toIntOrZero(data["cpu"])
+		memory := toIntOrZero(data["memory"])
+		connections := toIntOrZero(data["connections"])
+		storageMin := toIntOrZero(data["storageMin"])
+		storageMax := toIntOrZero(data["storageMax"])
 		types = append(types, map[string]interface{}{
 			"id":             id,
 			"cpu":            cpu,
