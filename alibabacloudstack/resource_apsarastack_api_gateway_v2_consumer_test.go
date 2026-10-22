@@ -242,6 +242,10 @@ func TestAccAlibabacloudStackApiGatewayV2Consumer_Oauth2(t *testing.T) {
 	testAccCheck := rac.resourceAttrMapUpdateSet()
 	rand := getAccTestRandInt(10000, 99999)
 	name := fmt.Sprintf("tf-testacc%d", rand)
+	clientId1 := fmt.Sprintf("testclientid_%d", rand)
+	clientSecret1 := fmt.Sprintf("testclientsecret_%d", rand)
+	clientId2 := fmt.Sprintf("testclientid_%d", rand+1)
+	clientSecret2 := fmt.Sprintf("testclientsecret_%d", rand+1)
 	testAccConfig := resourceTestAccConfigFunc(resourceId, name, ApiGatewayV2ConsumerDependence)
 
 	ResourceTest(t, resource.TestCase{
@@ -267,8 +271,8 @@ func TestAccAlibabacloudStackApiGatewayV2Consumer_Oauth2(t *testing.T) {
 							"refresh_token_expiration": 14,
 							"pkce":                     true,
 							"scopes":                   "aaa,bbb",
-							"client_id":                "testclientid111",
-							"client_secret":            "testclientsecret111",
+							"client_id":                clientId1,
+							"client_secret":            clientSecret1,
 							"redirect_uris":            "http://127.0.0.1:8000,https://127.0.0.1:7999",
 						},
 					},
@@ -291,8 +295,8 @@ func TestAccAlibabacloudStackApiGatewayV2Consumer_Oauth2(t *testing.T) {
 						"oauth2_payload.0.refresh_token_expiration": "14",
 						"oauth2_payload.0.pkce":                     "true",
 						"oauth2_payload.0.scopes":                   "aaa,bbb",
-						"oauth2_payload.0.client_id":                "testclientid111",
-						"oauth2_payload.0.client_secret":            "testclientsecret111",
+						"oauth2_payload.0.client_id":                clientId1,
+						"oauth2_payload.0.client_secret":            clientSecret1,
 						"oauth2_payload.0.redirect_uris":            "http://127.0.0.1:8000,https://127.0.0.1:7999",
 						"gw_instance_id":                            CHECKSET,
 						"groups.#":                                  "1",
@@ -315,8 +319,8 @@ func TestAccAlibabacloudStackApiGatewayV2Consumer_Oauth2(t *testing.T) {
 							"refresh_token_expiration": 28,
 							"pkce":                     false,
 							"scopes":                   "aaa",
-							"client_id":                "testclientid1222",
-							"client_secret":            "testclientsecret1222",
+							"client_id":                clientId2,
+							"client_secret":            clientSecret2,
 							"redirect_uris":            "http://127.0.0.1:8001,https://127.0.0.1:7992",
 						},
 					},
@@ -336,8 +340,8 @@ func TestAccAlibabacloudStackApiGatewayV2Consumer_Oauth2(t *testing.T) {
 						"oauth2_payload.0.refresh_token_expiration": "28",
 						"oauth2_payload.0.pkce":                     "false",
 						"oauth2_payload.0.scopes":                   "aaa",
-						"oauth2_payload.0.client_id":                "testclientid1222",
-						"oauth2_payload.0.client_secret":            "testclientsecret1222",
+						"oauth2_payload.0.client_id":                clientId2,
+						"oauth2_payload.0.client_secret":            clientSecret2,
 						"oauth2_payload.0.redirect_uris":            "http://127.0.0.1:8001,https://127.0.0.1:7992",
 					}),
 				),
