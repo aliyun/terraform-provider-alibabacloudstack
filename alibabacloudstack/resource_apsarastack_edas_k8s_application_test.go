@@ -20,9 +20,11 @@ import (
 func init() {
 	resource.AddTestSweepers("alibabacloudstack_edas_k8s_application", &resource.Sweeper{
 		Name: "alibabacloudstack_edas_k8s_application",
-		F: func(region string) error { return SweeperFunc(
-			sweeperEntry{fn: testSweepEdasK8sApplication, precise: []string{"tf-testacc-edask8sappb", "tf-testacc-edask8sappimg"}, broad: broadPrefixes, fatal: true},
-		) },
+		F: func(region string) error {
+			return SweeperFunc(
+				sweeperEntry{fn: testSweepEdasK8sApplication, precise: []string{"tf-testacc-edask8sappb", "tf-testacc-edask8sappimg"}, broad: broadPrefixes, fatal: true},
+			)
+		},
 	})
 }
 
@@ -33,7 +35,6 @@ func testSweepEdasK8sApplication(prefixes []string) error {
 	}
 	client := rawClient.(*connectivity.AlibabacloudStackClient)
 	edasService := EdasService{client}
-
 
 	applicationListRq := edas.CreateListApplicationRequest()
 	applicationListRq.RegionId = client.RegionId
@@ -486,6 +487,26 @@ func TestAccAlibabacloudStackEdasK8sApplicationJar_slbbind(t *testing.T) {
 						"intranet_service_port_infos.0.target_port": "8000",
 						"intranet_service_port_infos.0.port":        "8000",
 						"intranet_scheduler":                        "rr",
+					}),
+				),
+			},
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"internet_slb_id":             REMOVEKEY,
+					"internet_service_port_infos": REMOVEKEY,
+					"intranet_slb_id":             REMOVEKEY,
+					"intranet_service_port_infos": REMOVEKEY,
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"internet_slb_id":                           "",
+						"intranet_slb_id":                           "",
+						"internet_service_port_infos.#":             "0",
+						"intranet_service_port_infos.#":             "0",
+						"internet_service_port_infos.0.target_port": REMOVEKEY,
+						"internet_service_port_infos.0.port":        REMOVEKEY,
+						"intranet_service_port_infos.0.target_port": REMOVEKEY,
+						"intranet_service_port_infos.0.port":        REMOVEKEY,
 					}),
 				),
 			},

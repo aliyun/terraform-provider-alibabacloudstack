@@ -1,19 +1,19 @@
 package alibabacloudstack
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
-	"time"
-
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
-
 	"strings"
+	"time"
 
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/errmsgs"
+	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
 func resourceAlibabacloudStackEdasK8sApplication() *schema.Resource {
@@ -683,6 +683,55 @@ func resourceAlibabacloudStackEdasK8sApplication() *schema.Resource {
 			},
 		},
 	}
+	resource.CustomizeDiff = func(ctx context.Context, d *schema.ResourceDiff, m interface{}) error {
+		config := d.GetRawConfig()
+		if config.IsNull() || !config.Type().IsObjectType() {
+			return nil
+		}
+		cfgMap := config.AsValueMap()
+		if cfgMap == nil {
+			return nil
+		}
+
+		// isAbsent reports true when the config value is null or an empty collection,
+		// meaning the user did not explicitly set it.
+		isAbsent := func(v cty.Value) bool {
+			if !v.IsKnown() || v.IsNull() {
+				return true
+			}
+			if v.Type().IsCollectionType() && v.LengthInt() == 0 {
+				return true
+			}
+			return false
+		}
+
+		// intranet
+		if v, ok := cfgMap["intranet_slb_id"]; !ok || isAbsent(v) {
+			if d.Get("intranet_slb_id").(string) != "" {
+				d.SetNew("intranet_slb_id", "")
+			}
+		}
+		if v, ok := cfgMap["intranet_service_port_infos"]; !ok || isAbsent(v) {
+			if len(d.Get("intranet_service_port_infos").([]interface{})) > 0 {
+				d.SetNew("intranet_service_port_infos", []interface{}{})
+			}
+		}
+
+		// internet
+		if v, ok := cfgMap["internet_slb_id"]; !ok || isAbsent(v) {
+			if d.Get("internet_slb_id").(string) != "" {
+				d.SetNew("internet_slb_id", "")
+			}
+		}
+		if v, ok := cfgMap["internet_service_port_infos"]; !ok || isAbsent(v) {
+			if len(d.Get("internet_service_port_infos").([]interface{})) > 0 {
+				d.SetNew("internet_service_port_infos", []interface{}{})
+			}
+		}
+
+		return nil
+	}
+
 	setResourceFunc(resource, resourceAlibabacloudStackEdasK8sApplicationCreate, resourceAlibabacloudStackEdasK8sApplicationRead, resourceAlibabacloudStackEdasK8sApplicationUpdate, resourceAlibabacloudStackEdasK8sApplicationDelete)
 	return resource
 }
@@ -1175,6 +1224,10 @@ func resourceAlibabacloudStackEdasK8sApplicationRead(d *schema.ResourceData, met
 }
 
 func resourceAlibabacloudStackEdasK8sApplicationUpdate(d *schema.ResourceData, meta interface{}) error {
+	if err := noUpdatesAllowedCheck(d, []string{"namespace"}); err != nil {
+		return err
+	}
+
 	client := meta.(*connectivity.AlibabacloudStackClient)
 	edasService := EdasService{client}
 	var partialKeys []string
@@ -1186,6 +1239,8 @@ func resourceAlibabacloudStackEdasK8sApplicationUpdate(d *schema.ResourceData, m
 	}
 	intranet_slb_unset := true
 	internet_slb_unset := true
+	intranet_slb_name := ""
+	internet_slb_name := ""
 	if appobj.App.SlbInfo != "" {
 		var slbinfos []interface{}
 		err = json.Unmarshal([]byte(appobj.App.SlbInfo), &slbinfos)
@@ -1196,64 +1251,108 @@ func resourceAlibabacloudStackEdasK8sApplicationUpdate(d *schema.ResourceData, m
 			slb := slbinfo.(map[string]interface{})
 			if slb["addressType"] == "intranet" {
 				intranet_slb_unset = false
+				if v, ok := slb["name"]; ok {
+					intranet_slb_name = v.(string)
+				} else if v, ok := slb["slbName"]; ok {
+					intranet_slb_name = v.(string)
+				}
 			} else if slb["addressType"] == "internet" {
 				internet_slb_unset = false
+				if v, ok := slb["name"]; ok {
+					internet_slb_name = v.(string)
+				} else if v, ok := slb["slbName"]; ok {
+					internet_slb_name = v.(string)
+				}
 			}
 		}
 	}
 	d.Partial(true)
+	intranetSlbIdInConfig := isConfigAttrSet(d, "intranet_slb_id")
+	intranetPortInfosInConfig := isConfigAttrSet(d, "intranet_service_port_infos")
+	log.Printf("[DEBUG] intranet slb unset=%v, slbIdInConfig=%v, portInfosInConfig=%v, slbName=%s", intranet_slb_unset, intranetSlbIdInConfig, intranetPortInfosInConfig, intranet_slb_name)
 	if intranet_slb_unset {
 		bind_slb_err := K8sBindSlb("intranet", intranet_slb_unset, d, meta)
 		if bind_slb_err != nil {
 			return errmsgs.WrapError(bind_slb_err)
 		}
 	} else {
-		if d.Get("intranet_slb_id") == "" && len(d.Get("intranet_service_port_infos").([]interface{})) == 0 {
-			err = DeleteK8sSlb("intranet", d, meta)
+		if !intranetSlbIdInConfig && !intranetPortInfosInConfig {
+			oldSlbId, _ := d.GetChange("intranet_slb_id")
+			err = DeleteK8sSlb("intranet", oldSlbId.(string), intranet_slb_name, d, meta)
 			if err != nil {
 				return errmsgs.WrapError(err)
 			}
 		} else if d.HasChange("intranet_service_port_infos") {
-			bind_slb_err := K8sBindSlb("intranet", intranet_slb_unset, d, meta)
-			if bind_slb_err != nil {
-				return errmsgs.WrapError(bind_slb_err)
+			_, newPortInfos := d.GetChange("intranet_service_port_infos")
+			if len(newPortInfos.([]interface{})) == 0 {
+				oldSlbId, _ := d.GetChange("intranet_slb_id")
+				err = DeleteK8sSlb("intranet", oldSlbId.(string), intranet_slb_name, d, meta)
+				if err != nil {
+					return errmsgs.WrapError(err)
+				}
+			} else {
+				bind_slb_err := K8sBindSlb("intranet", intranet_slb_unset, d, meta)
+				if bind_slb_err != nil {
+					return errmsgs.WrapError(bind_slb_err)
+				}
 			}
 		} else if d.HasChange("intranet_slb_id") {
-			err = DeleteK8sSlb("intranet", d, meta)
+			oldSlbId, _ := d.GetChange("intranet_slb_id")
+			err = DeleteK8sSlb("intranet", oldSlbId.(string), intranet_slb_name, d, meta)
 			if err != nil {
 				return errmsgs.WrapError(err)
 			}
-			bind_slb_err := K8sBindSlb("intranet", true, d, meta)
-			if bind_slb_err != nil {
-				return errmsgs.WrapError(bind_slb_err)
+			_, newSlbId := d.GetChange("intranet_slb_id")
+			if newSlbId.(string) != "" {
+				bind_slb_err := K8sBindSlb("intranet", true, d, meta)
+				if bind_slb_err != nil {
+					return errmsgs.WrapError(bind_slb_err)
+				}
 			}
 		}
 	}
 
+	internetSlbIdInConfig := isConfigAttrSet(d, "internet_slb_id")
+	internetPortInfosInConfig := isConfigAttrSet(d, "internet_service_port_infos")
+	log.Printf("[DEBUG] internet slb unset=%v, slbIdInConfig=%v, portInfosInConfig=%v, slbName=%s", internet_slb_unset, internetSlbIdInConfig, internetPortInfosInConfig, internet_slb_name)
 	if internet_slb_unset {
 		bind_slb_err := K8sBindSlb("internet", internet_slb_unset, d, meta)
 		if bind_slb_err != nil {
 			return errmsgs.WrapError(bind_slb_err)
 		}
 	} else {
-		if d.Get("internet_slb_id") == "" && len(d.Get("internet_service_port_infos").([]interface{})) == 0 {
-			err = DeleteK8sSlb("internet", d, meta)
+		if !internetSlbIdInConfig && !internetPortInfosInConfig {
+			oldSlbId, _ := d.GetChange("internet_slb_id")
+			err = DeleteK8sSlb("internet", oldSlbId.(string), internet_slb_name, d, meta)
 			if err != nil {
 				return errmsgs.WrapError(err)
 			}
 		} else if d.HasChange("internet_service_port_infos") {
-			bind_slb_err := K8sBindSlb("internet", internet_slb_unset, d, meta)
-			if bind_slb_err != nil {
-				return errmsgs.WrapError(bind_slb_err)
+			_, newPortInfos := d.GetChange("internet_service_port_infos")
+			if len(newPortInfos.([]interface{})) == 0 {
+				oldSlbId, _ := d.GetChange("internet_slb_id")
+				err = DeleteK8sSlb("internet", oldSlbId.(string), internet_slb_name, d, meta)
+				if err != nil {
+					return errmsgs.WrapError(err)
+				}
+			} else {
+				bind_slb_err := K8sBindSlb("internet", internet_slb_unset, d, meta)
+				if bind_slb_err != nil {
+					return errmsgs.WrapError(bind_slb_err)
+				}
 			}
 		} else if d.HasChange("internet_slb_id") {
-			err = DeleteK8sSlb("internet", d, meta)
+			oldSlbId, _ := d.GetChange("internet_slb_id")
+			err = DeleteK8sSlb("internet", oldSlbId.(string), internet_slb_name, d, meta)
 			if err != nil {
 				return errmsgs.WrapError(err)
 			}
-			bind_slb_err := K8sBindSlb("internet", true, d, meta)
-			if bind_slb_err != nil {
-				return errmsgs.WrapError(bind_slb_err)
+			_, newSlbId := d.GetChange("internet_slb_id")
+			if newSlbId.(string) != "" {
+				bind_slb_err := K8sBindSlb("internet", true, d, meta)
+				if bind_slb_err != nil {
+					return errmsgs.WrapError(bind_slb_err)
+				}
 			}
 		}
 	}
@@ -1676,31 +1775,65 @@ func K8sBindSlb(net_type string, isnew bool, d *schema.ResourceData, meta interf
 	return nil
 }
 
-func DeleteK8sSlb(net_type string, d *schema.ResourceData, meta interface{}) error {
+func DeleteK8sSlb(net_type string, slbId string, slbName string, d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*connectivity.AlibabacloudStackClient)
 	action := "BindK8sSlb"
-	request := client.NewCommonRequest("DELETE", "Edas", "2017-08-01", action, "/pop/v5/k8s/acs/k8s_slb_binding")
-	request.QueryParams["RegionId"] = client.RegionId
-	request.QueryParams["AppId"] = d.Id()
-	request.QueryParams["ClusterId"] = d.Get("cluster_id").(string)
-	request.QueryParams["Type"] = net_type
-	request.Headers["x-acs-content-type"] = "application/json"
-	request.Headers["Content-Type"] = "application/json"
-	bresponse, err := client.ProcessCommonRequest(request)
-	addDebug("DeleteK8sSlb", bresponse, request, request.QueryParams)
-	if err != nil {
-		errmsg := ""
-		if bresponse != nil {
-			errmsg = errmsgs.GetBaseResponseErrorMessage(bresponse.BaseResponse)
+	err := resource.Retry(5*time.Minute, func() *resource.RetryError {
+		request := client.NewCommonRequest("DELETE", "Edas", "2017-08-01", action, "/pop/v5/k8s/acs/k8s_slb_binding")
+		request.QueryParams["RegionId"] = client.RegionId
+		request.QueryParams["AppId"] = d.Id()
+		request.QueryParams["ClusterId"] = d.Get("cluster_id").(string)
+		request.QueryParams["Type"] = net_type
+		request.QueryParams["SlbId"] = slbId
+		request.QueryParams["SlbName"] = slbName
+		request.Headers["x-acs-content-type"] = "application/json"
+		request.Headers["Content-Type"] = "application/json"
+		bresponse, err := client.ProcessCommonRequest(request)
+		addDebug("DeleteK8sSlb", bresponse, request, request.QueryParams)
+		if err != nil {
+			errmsg := ""
+			if bresponse != nil {
+				errmsg = errmsgs.GetBaseResponseErrorMessage(bresponse.BaseResponse)
+			}
+			return resource.NonRetryableError(errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_edas_k8s_application", "DeleteK8sSlb", errmsgs.AlibabacloudStackSdkGoERROR, errmsg))
 		}
-		return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_edas_k8s_application", "DeleteK8sSlb", errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
+		response := make(map[string]interface{})
+		_ = json.Unmarshal(bresponse.GetHttpContentBytes(), &response)
+		if fmt.Sprint(response["Code"]) != "200" {
+			msg := fmt.Sprint(response["Message"])
+			if strings.Contains(msg, "ongoing application tasks") || strings.Contains(msg, "There are ongoing application tasks") {
+				return resource.RetryableError(fmt.Errorf("BindK8sSlb Failed , response: %#v", response))
+			}
+			return resource.NonRetryableError(fmt.Errorf("BindK8sSlb Failed , response: %#v", response))
+		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
-	response := make(map[string]interface{})
-	_ = json.Unmarshal(bresponse.GetHttpContentBytes(), &response)
-	if fmt.Sprint(response["Code"]) != "200" {
-		return errmsgs.WrapError(fmt.Errorf("BindK8sSlb Failed , response: %#v", response))
-	}
-	return nil
+
+	// Poll application state until the SLB is actually removed (async operation)
+	edasService := EdasService{client}
+	return resource.Retry(3*time.Minute, func() *resource.RetryError {
+		appobj, err := edasService.DescribeEdasK8sApplication(d.Id())
+		if err != nil {
+			return resource.NonRetryableError(err)
+		}
+		if appobj == nil || appobj.App.SlbInfo == "" {
+			return nil
+		}
+		var slbinfos []interface{}
+		if jsonErr := json.Unmarshal([]byte(appobj.App.SlbInfo), &slbinfos); jsonErr != nil {
+			return resource.NonRetryableError(jsonErr)
+		}
+		for _, slbinfo := range slbinfos {
+			slb := slbinfo.(map[string]interface{})
+			if slb["addressType"] == net_type {
+				return resource.RetryableError(fmt.Errorf("SLB %s still bound to application", net_type))
+			}
+		}
+		return nil
+	})
 }
 
 func K8sAppConfiguration(d *schema.ResourceData, meta interface{}) error {
@@ -2080,4 +2213,30 @@ func buildCustomTolerationsParam(d *schema.ResourceData) (string, error) {
 		return "", fmt.Errorf("custom tolerations data to marshal JSON failed: %w \n%v", err, custom_tolerations)
 	}
 	return string(data), nil
+}
+
+// isConfigAttrSet checks whether the given key is explicitly set in the Terraform configuration.
+// This is necessary for Computed fields where d.Get/d.HasChange cannot distinguish between
+// "user removed from config" and "keep the current state value".
+func isConfigAttrSet(d *schema.ResourceData, key string) bool {
+	config := d.GetRawConfig()
+	if config.IsNull() || !config.Type().IsObjectType() {
+		return false
+	}
+	m := config.AsValueMap()
+	if m == nil {
+		return false
+	}
+	val, ok := m[key]
+	if !ok {
+		return false
+	}
+	if !val.IsKnown() || val.IsNull() {
+		return false
+	}
+	// Treat empty collections as absent (config did not explicitly set them)
+	if val.Type().IsCollectionType() && val.LengthInt() == 0 {
+		return false
+	}
+	return true
 }

@@ -391,8 +391,8 @@ type EdasGetK8sClusterResponse struct {
 		CurrentPage int              `json:"CurrentPage"`
 		TotalSize   int              `json:"TotalSize"`
 	} `json:"ClusterPage"`
-	Success bool `json:"success"`
-	Code    int  `json:"Code"`
+	Success bool        `json:"success"`
+	Code    json.Number `json:"Code"`
 }
 
 func (e *EdasService) DescribeEdasK8sCluster(id string) (*EdasK8sCluster, error) {
@@ -433,7 +433,7 @@ func (e *EdasService) DescribeEdasK8sCluster(id string) (*EdasK8sCluster, error)
 		return &cluster, errmsgs.WrapError(err)
 	}
 
-	if response.Code != 200 {
+	if response.Code != "200" {
 		return &cluster, errmsgs.WrapError(errmsgs.Error("create cluster failed for " + response.Message))
 	}
 	ClusterList := response.ClusterPage.ClusterList

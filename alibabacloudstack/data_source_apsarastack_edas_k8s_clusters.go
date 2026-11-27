@@ -2,6 +2,7 @@ package alibabacloudstack
 
 import (
 	"encoding/json"
+	"fmt"
 	"regexp"
 
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
@@ -106,7 +107,7 @@ func dataSourceAlibabacloudStackEdasK8SClusterRead(d *schema.ResourceData, meta 
 		return errmsgs.WrapError(err)
 	}
 
-	if response.Code != 200 {
+	if fmt.Sprint(response.Code) != "200" {
 		return errmsgs.WrapError(errmsgs.Error("list clusters failed for " + response.Message))
 	}
 

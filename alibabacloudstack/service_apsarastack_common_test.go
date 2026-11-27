@@ -475,6 +475,10 @@ func mapValue(indentation int, val reflect.Value) string {
 	var valList []string
 	for _, keyV := range val.MapKeys() {
 		mapVal := getRealValueType(val.MapIndex(keyV))
+		// Skip fields marked with REMOVEKEY so they are omitted from generated HCL
+		if mapVal.Kind() == reflect.String && mapVal.String() == REMOVEKEY {
+			continue
+		}
 		var line string
 		if mapVal.Kind() == reflect.Slice && mapVal.Len() > 0 {
 			eleVal := getRealValueType(mapVal.Index(0))
