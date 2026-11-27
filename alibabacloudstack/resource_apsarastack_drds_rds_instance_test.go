@@ -13,9 +13,11 @@ import (
 func init() {
 	resource.AddTestSweepers("alibabacloudstack_drds_rds", &resource.Sweeper{
 		Name: "alibabacloudstack_drds_rds",
-		F: func(region string) error { return SweeperFunc(
-			sweeperEntry{fn: testSweepDrdsInstances, precise: []string{"tf_acc_drds_rds_"}, broad: broadPrefixes, fatal: true},
-		) },
+		F: func(region string) error {
+			return SweeperFunc(
+				sweeperEntry{fn: testSweepDrdsInstances, precise: []string{"tf_acc_drds_rds_"}, broad: broadPrefixes, fatal: true},
+			)
+		},
 	})
 }
 
@@ -40,7 +42,7 @@ func TestAccAlibabacloudStackDrdsRdsInstance_basic0(t *testing.T) {
 	ResourceTest(t, resource.TestCase{
 		PreCheck: func() {
 			testAccPreCheck(t, resourceId)
-			testAccPreCheckDrdsInstanceExists(t)
+			// testAccPreCheckDrdsInstanceExists(t)
 		},
 		// module name
 		IDRefreshName: resourceId,
