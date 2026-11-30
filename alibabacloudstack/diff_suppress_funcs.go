@@ -282,20 +282,28 @@ func routerInterfaceVBRTypeDiffSuppressFunc(k, old, new string, d *schema.Resour
 }
 
 func logRetentionPeriodDiffSuppressFunc(k, old, new string, d *schema.ResourceData) bool {
-	if d.Get("enable_backup_log").(bool) {
-		return false
+	if !d.Get("enable_backup_log").(bool) {
+		return true
 	}
-	if v, err := strconv.Atoi(new); err != nil && v > d.Get("backup_retention_period").(int) {
+	// 用户未配置该字段，抑制 diff
+	if new == "" {
+		return true
+	}
+	if v, err := strconv.Atoi(new); err == nil && v > d.Get("backup_retention_period").(int) {
 		return false
 	}
 	return old == new
 }
 func enableBackupLogDiffSuppressFunc(k, old, new string, d *schema.ResourceData) bool {
-	if d.Get("enable_backup_log").(bool) {
-		return false
+	if !d.Get("enable_backup_log").(bool) {
+		return true
+	}
+	// 用户未配置该字段，抑制 diff
+	if new == "" {
+		return true
 	}
 
-	return true
+	return false
 }
 func archiveBackupPeriodDiffSuppressFunc(k, old, new string, d *schema.ResourceData) bool {
 	if d.Get("enable_backup_log").(bool) {

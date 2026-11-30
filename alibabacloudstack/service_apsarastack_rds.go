@@ -540,7 +540,6 @@ func (s *RdsService) RevokeAccountPrivilege(id, dbName string) error {
 	return nil
 }
 
-
 func (s *RdsService) ModifyDBBackupPolicy(d *schema.ResourceData, updateForData, updateForLog bool) error {
 	enableBackupLog := "1"
 
@@ -560,11 +559,6 @@ func (s *RdsService) ModifyDBBackupPolicy(d *schema.ResourceData, updateForData,
 		retentionPeriod = strconv.Itoa(v.(int))
 	}
 
-	logBackupRetentionPeriod := ""
-	if v, ok := d.GetOk("log_backup_retention_period"); ok && v.(int) != 0 {
-		logBackupRetentionPeriod = strconv.Itoa(v.(int))
-	}
-
 	localLogRetentionHours := ""
 	if v, ok := d.GetOk("local_log_retention_hours"); ok {
 		localLogRetentionHours = strconv.Itoa(v.(int))
@@ -581,6 +575,13 @@ func (s *RdsService) ModifyDBBackupPolicy(d *schema.ResourceData, updateForData,
 		enableBackupLog = "0"
 	}
 
+	// log_backup_retention_period is intentionally not sent in LogBackupPolicy
+	// mode because 223E/17E environments reject it (InvalidParameters.Malformed).
+	// Keep the variable logic for future reference if the API behaviour changes.
+	logBackupRetentionPeriod := ""
+	if v, ok := d.GetOk("log_backup_retention_period"); ok && v.(int) != 0 {
+		logBackupRetentionPeriod = strconv.Itoa(v.(int))
+	}
 	if d.HasChange("log_backup_retention_period") {
 		if d.Get("log_backup_retention_period").(int) > d.Get("backup_retention_period").(int) {
 			logBackupRetentionPeriod = retentionPeriod
@@ -624,6 +625,9 @@ func (s *RdsService) ModifyDBBackupPolicy(d *schema.ResourceData, updateForData,
 		request.BackupRetentionPeriod = retentionPeriod
 		request.CompressType = compressType
 		request.BackupPolicyMode = "DataBackupPolicy"
+		if logBackupRetentionPeriod != "" {
+			request.LogBackupRetentionPeriod = logBackupRetentionPeriod
+		}
 		if instance["Engine"].(string) == "SQLServer" && logBackupFrequency == "LogInterval" {
 			request.LogBackupFrequency = logBackupFrequency
 		}
@@ -659,12 +663,23 @@ func (s *RdsService) ModifyDBBackupPolicy(d *schema.ResourceData, updateForData,
 		s.client.InitRpcRequest(*request.RpcRequest)
 		request.DBInstanceId = d.Id()
 		request.EnableBackupLog = enableBackupLog
-		request.LocalLogRetentionHours = localLogRetentionHours
-		request.LocalLogRetentionSpace = localLogRetentionSpace
-		request.HighSpaceUsageProtection = highSpaceUsageProtection
-		request.BackupRetentionPeriod = retentionPeriod
 		request.BackupPolicyMode = "LogBackupPolicy"
-		request.LogBackupRetentionPeriod = logBackupRetentionPeriod
+		// TODO: temporarily narrowed down to isolate InvalidParameters.Malformed
+		if d.HasChange("local_log_retention_hours") && localLogRetentionHours != "" {
+			request.LocalLogRetentionHours = localLogRetentionHours
+		}
+		if d.HasChange("local_log_retention_space") && localLogRetentionSpace != "" {
+			request.LocalLogRetentionSpace = localLogRetentionSpace
+		}
+		if d.HasChange("high_space_usage_protection") && highSpaceUsageProtection != "" {
+			request.HighSpaceUsageProtection = highSpaceUsageProtection
+		}
+		// NOTE: 223E/17E environments reject LogBackupRetentionPeriod in
+		// LogBackupPolicy mode (InvalidParameters.Malformed), so we do not
+		// send it here.
+		// if d.HasChange("log_backup_retention_period") && logBackupRetentionPeriod != "" {
+		// 	request.LogBackupRetentionPeriod = logBackupRetentionPeriod
+		// }
 
 		raw, err := s.client.WithRdsClient(func(rdsClient *rds.Client) (interface{}, error) {
 			return rdsClient.ModifyBackupPolicy(request)
@@ -810,7 +825,6 @@ func (s *RdsService) DescribeDBInstanceSSL(id string) (*rds.DescribeDBInstanceSS
 
 	return response, nil
 }
-
 
 func (s *RdsService) ModifySecurityGroupConfiguration(id string, groupid string) error {
 	request := rds.CreateModifySecurityGroupConfigurationRequest()
@@ -993,7 +1007,6 @@ func (s *RdsService) RdsDBInstanceStateRefreshFunc(id string, failStates []strin
 		return object, object["DBInstanceStatus"].(string), nil
 	}
 }
-
 
 // WaitForDBParameter waits for instance parameter to given value.
 // Status of DB instance is Running after ModifyParameters API was
@@ -1368,7 +1381,6 @@ func (s *RdsService) tagsToString(tags []Tag) string {
 
 	return string(v)
 }
-
 
 func (s *RdsService) DoDescribebackupsRequest(id string) (*RdsDescribebackupsResponse, error) {
 	// api: rds - 2014-08-15 - DescribeBackups

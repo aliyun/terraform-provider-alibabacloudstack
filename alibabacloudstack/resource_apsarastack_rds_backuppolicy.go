@@ -78,8 +78,8 @@ func resourceAlibabacloudStackDBBackupPolicy() *schema.Resource {
 			"high_space_usage_protection": {
 				Type:             schema.TypeString,
 				ValidateFunc:     validation.StringInSlice([]string{"Enable", "Disable"}, false),
-				Default:          "Enable",
 				Optional:         true,
+				Computed:         true,
 				DiffSuppressFunc: enableBackupLogDiffSuppressFunc,
 			},
 
@@ -193,11 +193,11 @@ func resourceAlibabacloudStackDBBackupPolicyUpdate(d *schema.ResourceData, meta 
 	updateForLog := false
 	if d.HasChanges("preferred_backup_period", "preferred_backup_time", "backup_retention_period",
 		"compress_type", "log_backup_frequency", "archive_backup_retention_period",
-		"archive_backup_keep_count", "archive_backup_keep_policy") {
+		"archive_backup_keep_count", "archive_backup_keep_policy", "log_backup_retention_period") {
 		updateForData = true
 	}
 
-	if d.HasChanges("enable_backup_log", "log_backup_retention_period", "local_log_retention_hours",
+	if d.HasChanges("enable_backup_log", "local_log_retention_hours",
 		"local_log_retention_space", "high_space_usage_protection") {
 		updateForLog = true
 	}
