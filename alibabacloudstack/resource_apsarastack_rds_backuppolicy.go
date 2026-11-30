@@ -189,25 +189,16 @@ func resourceAlibabacloudStackDBBackupPolicyUpdate(d *schema.ResourceData, meta 
 	client := meta.(*connectivity.AlibabacloudStackClient)
 	rdsService := RdsService{client}
 
-	updateForData := false
-	updateForLog := false
 	if d.HasChanges("preferred_backup_period", "preferred_backup_time", "backup_retention_period",
 		"compress_type", "log_backup_frequency", "archive_backup_retention_period",
-		"archive_backup_keep_count", "archive_backup_keep_policy", "log_backup_retention_period") {
-		updateForData = true
-	}
-
-	if d.HasChanges("enable_backup_log", "local_log_retention_hours",
+		"archive_backup_keep_count", "archive_backup_keep_policy", "log_backup_retention_period",
+		"enable_backup_log", "local_log_retention_hours",
 		"local_log_retention_space", "high_space_usage_protection") {
-		updateForLog = true
-	}
-
-	if updateForData || updateForLog {
 		if err := rdsService.WaitForDBInstance(d.Id(), Running, DefaultTimeoutMedium); err != nil {
 			return errmsgs.WrapError(err)
 		}
 		if err := resource.Retry(5*time.Minute, func() *resource.RetryError {
-			if err := rdsService.ModifyDBBackupPolicy(d, updateForData, updateForLog); err != nil {
+			if err := rdsService.ModifyDBBackupPolicy(d); err != nil {
 				if errmsgs.IsExpectedErrors(err, errmsgs.OperationDeniedDBStatus...) {
 					return resource.RetryableError(err)
 				}

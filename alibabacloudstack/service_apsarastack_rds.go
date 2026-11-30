@@ -540,7 +540,7 @@ func (s *RdsService) RevokeAccountPrivilege(id, dbName string) error {
 	return nil
 }
 
-func (s *RdsService) ModifyDBBackupPolicy(d *schema.ResourceData, updateForData, updateForLog bool) error {
+func (s *RdsService) ModifyDBBackupPolicy(d *schema.ResourceData) error {
 	enableBackupLog := "1"
 
 	backupPeriod := ""
@@ -575,9 +575,6 @@ func (s *RdsService) ModifyDBBackupPolicy(d *schema.ResourceData, updateForData,
 		enableBackupLog = "0"
 	}
 
-	// log_backup_retention_period is intentionally not sent in LogBackupPolicy
-	// mode because 223E/17E environments reject it (InvalidParameters.Malformed).
-	// Keep the variable logic for future reference if the API behaviour changes.
 	logBackupRetentionPeriod := ""
 	if v, ok := d.GetOk("log_backup_retention_period"); ok && v.(int) != 0 {
 		logBackupRetentionPeriod = strconv.Itoa(v.(int))
@@ -616,89 +613,55 @@ func (s *RdsService) ModifyDBBackupPolicy(d *schema.ResourceData, updateForData,
 	if err != nil {
 		return errmsgs.WrapError(err)
 	}
-	if updateForData {
-		request := rds.CreateModifyBackupPolicyRequest()
-		s.client.InitRpcRequest(*request.RpcRequest)
-		request.DBInstanceId = d.Id()
-		request.PreferredBackupPeriod = backupPeriod
-		request.PreferredBackupTime = backupTime
-		request.BackupRetentionPeriod = retentionPeriod
-		request.CompressType = compressType
-		request.BackupPolicyMode = "DataBackupPolicy"
-		if logBackupRetentionPeriod != "" {
-			request.LogBackupRetentionPeriod = logBackupRetentionPeriod
-		}
-		if instance["Engine"].(string) == "SQLServer" && logBackupFrequency == "LogInterval" {
-			request.LogBackupFrequency = logBackupFrequency
-		}
-		if instance["Engine"].(string) == "MySQL" && instance["DBInstanceStorageType"].(string) == "local_ssd" {
 
-			request.ArchiveBackupRetentionPeriod = archiveBackupRetentionPeriod
-			request.ArchiveBackupKeepCount = requests.NewInteger(archiveBackupKeepCount)
-			request.ArchiveBackupKeepPolicy = archiveBackupKeepPolicy
-		}
-		raw, err := s.client.WithRdsClient(func(rdsClient *rds.Client) (interface{}, error) {
-			return rdsClient.ModifyBackupPolicy(request)
-		})
-
-		response, ok := raw.(*rds.ModifyBackupPolicyResponse)
-		if err != nil {
-			errmsg := ""
-			if ok {
-				errmsg = errmsgs.GetBaseResponseErrorMessage(response.BaseResponse)
-			}
-			return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, d.Id(), request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
-		}
-
-		addDebug(request.GetActionName(), raw, request.RpcRequest, request)
-
-		if err := s.WaitForDBInstance(d.Id(), Running, DefaultTimeoutMedium); err != nil {
-			return errmsgs.WrapError(err)
-		}
+	request := rds.CreateModifyBackupPolicyRequest()
+	s.client.InitRpcRequest(*request.RpcRequest)
+	request.DBInstanceId = d.Id()
+	request.PreferredBackupPeriod = backupPeriod
+	request.PreferredBackupTime = backupTime
+	request.BackupRetentionPeriod = retentionPeriod
+	request.CompressType = compressType
+	request.EnableBackupLog = enableBackupLog
+	if logBackupRetentionPeriod != "" {
+		request.LogBackupRetentionPeriod = logBackupRetentionPeriod
+	}
+	if instance["Engine"].(string) == "SQLServer" && logBackupFrequency == "LogInterval" {
+		request.LogBackupFrequency = logBackupFrequency
+	}
+	if instance["Engine"].(string) == "MySQL" && instance["DBInstanceStorageType"].(string) == "local_ssd" {
+		request.ArchiveBackupRetentionPeriod = archiveBackupRetentionPeriod
+		request.ArchiveBackupKeepCount = requests.NewInteger(archiveBackupKeepCount)
+		request.ArchiveBackupKeepPolicy = archiveBackupKeepPolicy
+	}
+	if localLogRetentionHours != "" {
+		request.LocalLogRetentionHours = localLogRetentionHours
+	}
+	if localLogRetentionSpace != "" {
+		request.LocalLogRetentionSpace = localLogRetentionSpace
+	}
+	if highSpaceUsageProtection != "" {
+		request.HighSpaceUsageProtection = highSpaceUsageProtection
 	}
 
-	// At present, the sql server database does not support setting logBackupRetentionPeriod
-	if updateForLog && instance["Engine"].(string) != "SQLServer" {
-		request := rds.CreateModifyBackupPolicyRequest()
-		s.client.InitRpcRequest(*request.RpcRequest)
-		request.DBInstanceId = d.Id()
-		request.EnableBackupLog = enableBackupLog
-		request.BackupPolicyMode = "LogBackupPolicy"
-		// TODO: temporarily narrowed down to isolate InvalidParameters.Malformed
-		if d.HasChange("local_log_retention_hours") && localLogRetentionHours != "" {
-			request.LocalLogRetentionHours = localLogRetentionHours
-		}
-		if d.HasChange("local_log_retention_space") && localLogRetentionSpace != "" {
-			request.LocalLogRetentionSpace = localLogRetentionSpace
-		}
-		if d.HasChange("high_space_usage_protection") && highSpaceUsageProtection != "" {
-			request.HighSpaceUsageProtection = highSpaceUsageProtection
-		}
-		// NOTE: 223E/17E environments reject LogBackupRetentionPeriod in
-		// LogBackupPolicy mode (InvalidParameters.Malformed), so we do not
-		// send it here.
-		// if d.HasChange("log_backup_retention_period") && logBackupRetentionPeriod != "" {
-		// 	request.LogBackupRetentionPeriod = logBackupRetentionPeriod
-		// }
+	raw, err := s.client.WithRdsClient(func(rdsClient *rds.Client) (interface{}, error) {
+		return rdsClient.ModifyBackupPolicy(request)
+	})
 
-		raw, err := s.client.WithRdsClient(func(rdsClient *rds.Client) (interface{}, error) {
-			return rdsClient.ModifyBackupPolicy(request)
-		})
-		response, ok := raw.(*rds.ModifyBackupPolicyResponse)
-		if err != nil {
-			errmsg := ""
-			if ok {
-				errmsg = errmsgs.GetBaseResponseErrorMessage(response.BaseResponse)
-			}
-			return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, d.Id(), request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
+	response, ok := raw.(*rds.ModifyBackupPolicyResponse)
+	if err != nil {
+		errmsg := ""
+		if ok {
+			errmsg = errmsgs.GetBaseResponseErrorMessage(response.BaseResponse)
 		}
-
-		addDebug(request.GetActionName(), raw, request.RpcRequest, request)
-
-		if err := s.WaitForDBInstance(d.Id(), Running, DefaultTimeoutMedium); err != nil {
-			return errmsgs.WrapError(err)
-		}
+		return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, d.Id(), request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
 	}
+
+	addDebug(request.GetActionName(), raw, request.RpcRequest, request)
+
+	if err := s.WaitForDBInstance(d.Id(), Running, DefaultTimeoutMedium); err != nil {
+		return errmsgs.WrapError(err)
+	}
+
 	return nil
 }
 
