@@ -540,6 +540,9 @@ func (s *RdsService) RevokeAccountPrivilege(id, dbName string) error {
 	return nil
 }
 
+// ModifyDBBackupPolicy updates the backup policy for an RDS instance.
+// The ApsaraStack (private cloud) RDS product does not support the BackupPolicyMode
+// parameter; attributes are modified directly in a single request instead.
 func (s *RdsService) ModifyDBBackupPolicy(d *schema.ResourceData) error {
 	enableBackupLog := "1"
 
