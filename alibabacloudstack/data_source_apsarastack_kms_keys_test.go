@@ -3,9 +3,22 @@ package alibabacloudstack
 import (
 	"fmt"
 	"testing"
+
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
 func TestAccAlibabacloudStackKmsKeysDataSource(t *testing.T) {
+	testKmsKeysDataSourceCase(t, false)
+}
+
+// TestAccAlibabacloudStackKmsKeysDataSource_DataGateway reads the same data source
+// through the KMS data gateway.
+// remove in 3.21.0 when all nodes have KMS POP gateway deployed and legacy path is removed.
+func TestAccAlibabacloudStackKmsKeysDataSource_DataGateway(t *testing.T) {
+	testKmsKeysDataSourceCase(t, true)
+}
+
+func testKmsKeysDataSourceCase(t *testing.T, dataGateway bool) {
 	rand := getAccTestRandInt(1000000, 9999999)
 	resourceId := "data.alibabacloudstack_kms_keys.default"
 
@@ -58,6 +71,19 @@ func TestAccAlibabacloudStackKmsKeysDataSource(t *testing.T) {
 		resourceId:   resourceId,
 		existMapFunc: existKmsKeysMapFunc,
 		fakeMapFunc:  fakeKmsKeysMapFunc,
+		PreCheck: func() {
+			testAccPreCheck(t, resourceId)
+			if dataGateway {
+				testAccPreCheckKmsDataGateway(t)
+			} else {
+				testAccPreCheckKmsServer(t)
+			}
+		},
+	}
+	if dataGateway {
+		kmsKeysCheckInfo.Providers = map[string]*schema.Provider{
+			"alibabacloudstack": kmsDataGatewayProvider(),
+		}
 	}
 
 	kmsKeysCheckInfo.dataSourceTestCheck(t, rand, descriptionRegexConf, idsConf, allConf)

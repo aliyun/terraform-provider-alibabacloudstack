@@ -8,7 +8,22 @@ import (
 )
 
 func TestAccAlibabacloudStackKmsCiphertext_basic(t *testing.T) {
+	testKmsCiphertextCase(t, false)
+}
+
+// TestAccAlibabacloudStackKmsCiphertext_basic_DataGateway encrypts the same plaintext
+// through the KMS data gateway.
+// remove in 3.21.0 when all nodes have KMS POP gateway deployed and legacy path is removed.
+func TestAccAlibabacloudStackKmsCiphertext_basic_DataGateway(t *testing.T) {
+	testKmsCiphertextCase(t, true)
+}
+
+func testKmsCiphertextCase(t *testing.T, dataGateway bool) {
 	resourceId := "alibabacloudstack_kms_ciphertext.default"
+	provider := testAccProvider
+	if dataGateway {
+		provider = kmsDataGatewayProvider()
+	}
 	ra := resourceAttrInit(resourceId, KmsCiphertextMap)
 	// rc := resourceCheckInit(resourceId, nil, func() interface{} {
 	// 	return &KmsService{testAccProvider.Meta().(*connectivity.AlibabacloudStackClient)}
@@ -22,10 +37,15 @@ func TestAccAlibabacloudStackKmsCiphertext_basic(t *testing.T) {
 	ResourceTest(t, resource.TestCase{
 		PreCheck: func() {
 			testAccPreCheck(t, resourceId)
+			if dataGateway {
+				testAccPreCheckKmsDataGateway(t)
+			} else {
+				testAccPreCheckKmsServer(t)
+			}
 		},
-		IDRefreshName: resourceId,
-		Providers:     testAccProviders,
-		CheckDestroy:  nil,
+		IDRefreshName:     resourceId,
+		ProviderFactories: kmsProviderFactories(provider),
+		CheckDestroy:      nil,
 		// This resource only has local attributes and does not support deletion.
 		Steps: []resource.TestStep{
 			{

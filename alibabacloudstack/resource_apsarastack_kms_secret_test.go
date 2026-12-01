@@ -17,9 +17,11 @@ import (
 func init() {
 	resource.AddTestSweepers("alibabacloudstack_kms_secret", &resource.Sweeper{
 		Name: "alibabacloudstack_kms_secret",
-		F: func(region string) error { return SweeperFunc(
-			sweeperEntry{fn: testSweepKmsSecret, precise: []string{"tf_testaccKmsSecret_"}, broad: broadPrefixes, fatal: true},
-		) },
+		F: func(region string) error {
+			return SweeperFunc(
+				sweeperEntry{fn: testSweepKmsSecret, precise: []string{"tf_testaccKmsSecret_"}, broad: broadPrefixes, fatal: true},
+			)
+		},
 	})
 }
 
@@ -68,9 +70,24 @@ func testSweepKmsSecret(prefixes []string) error {
 }
 
 func TestAccAlibabacloudStackKmsSecret_Basic(t *testing.T) {
+	testKmsSecretBasicCase(t, false)
+}
+
+// TestAccAlibabacloudStackKmsSecret_Basic_DataGateway manages the same secret through the
+// KMS data gateway.
+// remove in 3.21.0 when all nodes have KMS POP gateway deployed and legacy path is removed.
+func TestAccAlibabacloudStackKmsSecret_Basic_DataGateway(t *testing.T) {
+	testKmsSecretBasicCase(t, true)
+}
+
+func testKmsSecretBasicCase(t *testing.T, dataGateway bool) {
 	var v kms.DescribeSecretResponse
 
 	resourceId := "alibabacloudstack_kms_secret.default"
+	provider := testAccProvider
+	if dataGateway {
+		provider = kmsDataGatewayProvider()
+	}
 	rand := getAccTestRandInt(1000000, 9999999)
 	name := fmt.Sprintf("tf_testaccKmsSecret_%d", rand)
 	ra := resourceAttrInit(resourceId, map[string]string{
@@ -81,7 +98,7 @@ func TestAccAlibabacloudStackKmsSecret_Basic(t *testing.T) {
 	})
 
 	serviceFunc := func() interface{} {
-		return &KmsService{testAccProvider.Meta().(*connectivity.AlibabacloudStackClient)}
+		return &KmsService{provider.Meta().(*connectivity.AlibabacloudStackClient)}
 	}
 	rc := resourceCheckInitWithDescribeMethod(resourceId, &v, serviceFunc, "DescribeKmsSecret")
 
@@ -93,11 +110,16 @@ func TestAccAlibabacloudStackKmsSecret_Basic(t *testing.T) {
 	ResourceTest(t, resource.TestCase{
 		PreCheck: func() {
 			testAccPreCheck(t, resourceId)
+			if dataGateway {
+				testAccPreCheckKmsDataGateway(t)
+			} else {
+				testAccPreCheckKmsServer(t)
+			}
 		},
 		// module name
-		IDRefreshName: resourceId,
-		Providers:     testAccProviders,
-		CheckDestroy:  rac.checkResourceDestroy(),
+		IDRefreshName:     resourceId,
+		ProviderFactories: kmsProviderFactories(provider),
+		CheckDestroy:      rac.checkResourceDestroy(),
 		Steps: []resource.TestStep{
 			{
 				Config: testAccConfig(map[string]interface{}{
@@ -197,9 +219,24 @@ func TestAccAlibabacloudStackKmsSecret_Basic(t *testing.T) {
 }
 
 func TestAccAlibabacloudStackKmsSecret_WithKey(t *testing.T) {
+	testKmsSecretWithKeyCase(t, false)
+}
+
+// TestAccAlibabacloudStackKmsSecret_WithKey_DataGateway seals the same secret with a
+// CMK through the KMS data gateway.
+// remove in 3.21.0 when all nodes have KMS POP gateway deployed and legacy path is removed.
+func TestAccAlibabacloudStackKmsSecret_WithKey_DataGateway(t *testing.T) {
+	testKmsSecretWithKeyCase(t, true)
+}
+
+func testKmsSecretWithKeyCase(t *testing.T, dataGateway bool) {
 	var v kms.DescribeSecretResponse
 
 	resourceId := "alibabacloudstack_kms_secret.default"
+	provider := testAccProvider
+	if dataGateway {
+		provider = kmsDataGatewayProvider()
+	}
 	rand := getAccTestRandInt(1000000, 9999999)
 	name := fmt.Sprintf("tf_testaccKmsSecretWithKey_%d", rand)
 	ra := resourceAttrInit(resourceId, map[string]string{
@@ -210,7 +247,7 @@ func TestAccAlibabacloudStackKmsSecret_WithKey(t *testing.T) {
 	})
 
 	serviceFunc := func() interface{} {
-		return &KmsService{testAccProvider.Meta().(*connectivity.AlibabacloudStackClient)}
+		return &KmsService{provider.Meta().(*connectivity.AlibabacloudStackClient)}
 	}
 	rc := resourceCheckInitWithDescribeMethod(resourceId, &v, serviceFunc, "DescribeKmsSecret")
 
@@ -222,11 +259,16 @@ func TestAccAlibabacloudStackKmsSecret_WithKey(t *testing.T) {
 	ResourceTest(t, resource.TestCase{
 		PreCheck: func() {
 			testAccPreCheck(t, resourceId)
+			if dataGateway {
+				testAccPreCheckKmsDataGateway(t)
+			} else {
+				testAccPreCheckKmsServer(t)
+			}
 		},
 		// module name
-		IDRefreshName: resourceId,
-		Providers:     testAccProviders,
-		CheckDestroy:  rac.checkResourceDestroy(),
+		IDRefreshName:     resourceId,
+		ProviderFactories: kmsProviderFactories(provider),
+		CheckDestroy:      rac.checkResourceDestroy(),
 		Steps: []resource.TestStep{
 			{
 				Config: testAccConfig(map[string]interface{}{

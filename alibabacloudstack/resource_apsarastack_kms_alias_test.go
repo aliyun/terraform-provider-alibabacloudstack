@@ -4,21 +4,34 @@ import (
 	"fmt"
 	"testing"
 
-	
-
 	"github.com/aliyun/alibaba-cloud-sdk-go/services/kms"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 )
 
 func TestAccAlibabacloudStackKmsAlias_basic(t *testing.T) {
+	testKmsAliasCase(t, false)
+}
+
+// TestAccAlibabacloudStackKmsAlias_basic_DataGateway drives the same lifecycle through
+// the KMS data gateway.
+// remove in 3.21.0 when all nodes have KMS POP gateway deployed and legacy path is removed.
+func TestAccAlibabacloudStackKmsAlias_basic_DataGateway(t *testing.T) {
+	testKmsAliasCase(t, true)
+}
+
+func testKmsAliasCase(t *testing.T, dataGateway bool) {
 	var v kms.KeyMetadata
 
 	resourceId := "alibabacloudstack_kms_alias.default"
+	provider := testAccProvider
+	if dataGateway {
+		provider = kmsDataGatewayProvider()
+	}
 	ra := resourceAttrInit(resourceId, kmsAliasBasicMap)
 
 	serviceFunc := func() interface{} {
-		return &KmsService{testAccProvider.Meta().(*connectivity.AlibabacloudStackClient)}
+		return &KmsService{provider.Meta().(*connectivity.AlibabacloudStackClient)}
 	}
 
 	rc := resourceCheckInit(resourceId, &v, serviceFunc)
@@ -32,10 +45,15 @@ func TestAccAlibabacloudStackKmsAlias_basic(t *testing.T) {
 	ResourceTest(t, resource.TestCase{
 		PreCheck: func() {
 			testAccPreCheck(t, resourceId)
+			if dataGateway {
+				testAccPreCheckKmsDataGateway(t)
+			} else {
+				testAccPreCheckKmsServer(t)
+			}
 		},
-		IDRefreshName: resourceId,
-		Providers:     testAccProviders,
-		CheckDestroy:  rac.checkResourceDestroy(),
+		IDRefreshName:     resourceId,
+		ProviderFactories: kmsProviderFactories(provider),
+		CheckDestroy:      rac.checkResourceDestroy(),
 		Steps: []resource.TestStep{
 			{
 				Config: testAccConfig(map[string]interface{}{

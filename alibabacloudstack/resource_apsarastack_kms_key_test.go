@@ -10,16 +10,18 @@ import (
 	"github.com/aliyun/alibaba-cloud-sdk-go/sdk/requests"
 	"github.com/aliyun/alibaba-cloud-sdk-go/services/kms"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
-	
+
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 )
 
 func init() {
 	resource.AddTestSweepers("alibabacloudstack_kms_key", &resource.Sweeper{
 		Name: "alibabacloudstack_kms_key",
-		F: func(region string) error { return SweeperFunc(
-			sweeperEntry{fn: testSweepKmsKey, precise: []string{"tf-testAccKmsKey"}, broad: broadPrefixes, fatal: true},
-		) },
+		F: func(region string) error {
+			return SweeperFunc(
+				sweeperEntry{fn: testSweepKmsKey, precise: []string{"tf-testAccKmsKey"}, broad: broadPrefixes, fatal: true},
+			)
+		},
 	})
 }
 
@@ -29,7 +31,6 @@ func testSweepKmsKey(prefixes []string) error {
 		return fmt.Errorf("error getting Alibabacloudstack client: %s", err)
 	}
 	client := rawClient.(*connectivity.AlibabacloudStackClient)
-
 
 	req := kms.CreateListKeysRequest()
 	req.Headers = map[string]string{"RegionId": client.RegionId}
@@ -87,11 +88,26 @@ func testSweepKmsKey(prefixes []string) error {
 }
 
 func TestAccAlibabacloudStackKmsKey_basic(t *testing.T) {
+	testKmsKeyCase(t, false)
+}
+
+// TestAccAlibabacloudStackKmsKey_basic_DataGateway drives the same lifecycle with the KMS
+// POP endpoint cleared, so every call goes through the data gateway.
+// remove in 3.21.0 when all nodes have KMS POP gateway deployed and legacy path is removed.
+func TestAccAlibabacloudStackKmsKey_basic_DataGateway(t *testing.T) {
+	testKmsKeyCase(t, true)
+}
+
+func testKmsKeyCase(t *testing.T, dataGateway bool) {
 	var v kms.KeyMetadata
 	resourceId := "alibabacloudstack_kms_key.default"
+	provider := testAccProvider
+	if dataGateway {
+		provider = kmsDataGatewayProvider()
+	}
 	ra := resourceAttrInit(resourceId, KmsKeyMap)
 	rc := resourceCheckInitWithDescribeMethod(resourceId, &v, func() interface{} {
-		return &KmsService{testAccProvider.Meta().(*connectivity.AlibabacloudStackClient)}
+		return &KmsService{provider.Meta().(*connectivity.AlibabacloudStackClient)}
 	}, "DescribeKmsKey")
 	rac := resourceAttrCheckInit(rc, ra)
 	testAccCheck := rac.resourceAttrMapUpdateSet()
@@ -101,11 +117,16 @@ func TestAccAlibabacloudStackKmsKey_basic(t *testing.T) {
 	ResourceTest(t, resource.TestCase{
 		PreCheck: func() {
 			testAccPreCheck(t, resourceId)
+			if dataGateway {
+				testAccPreCheckKmsDataGateway(t)
+			} else {
+				testAccPreCheckKmsServer(t)
+			}
 		},
 
-		IDRefreshName: resourceId,
-		Providers:     testAccProviders,
-		CheckDestroy:  rac.checkResourceDestroy(),
+		IDRefreshName:     resourceId,
+		ProviderFactories: kmsProviderFactories(provider),
+		CheckDestroy:      rac.checkResourceDestroy(),
 		Steps: []resource.TestStep{
 			{
 				Config: testAccConfig(map[string]interface{}{
@@ -113,8 +134,8 @@ func TestAccAlibabacloudStackKmsKey_basic(t *testing.T) {
 					//	"key_spec":               "Aliyun_SM4",
 					"protection_level":       "SOFTWARE",
 					"pending_window_in_days": "7",
-					"automatic_rotation": "Enabled",
-					"rotation_interval":  "7d",
+					"automatic_rotation":     "Enabled",
+					"rotation_interval":      "7d",
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
@@ -122,7 +143,7 @@ func TestAccAlibabacloudStackKmsKey_basic(t *testing.T) {
 						//		"key_spec":               "Aliyun_SM4",
 						"protection_level":       "SOFTWARE",
 						"pending_window_in_days": "7",
-						"automatic_rotation": "Enabled",
+						"automatic_rotation":     "Enabled",
 					}),
 				),
 			},

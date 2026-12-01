@@ -527,6 +527,51 @@ func testAccPreCheckKmsServer(t *testing.T) {
 	}
 }
 
+// kmsDataGatewayProvider returns a provider cleared of its KMS POP endpoint after
+// configuration, forcing KMS calls onto the data gateway. The same instance is returned
+// for resource checks, which otherwise would read back through the POP provider.
+// remove in 3.21.0 when all nodes have KMS POP gateway deployed and legacy path is removed.
+func kmsDataGatewayProvider() *schema.Provider {
+	provider := Provider()
+	configure := provider.ConfigureFunc
+	provider.ConfigureFunc = func(d *schema.ResourceData) (interface{}, error) {
+		meta, err := configure(d)
+		if err != nil {
+			return meta, err
+		}
+		if client, ok := meta.(*connectivity.AlibabacloudStackClient); ok {
+			client.Config.Endpoints[connectivity.KmsCode] = ""
+		}
+		return meta, nil
+	}
+	return provider
+}
+
+// kmsProviderFactories binds one provider instance to a resource.TestCase, so the case
+// and its resource checks share the same configured client.
+func kmsProviderFactories(provider *schema.Provider) map[string]func() (*schema.Provider, error) {
+	return map[string]func() (*schema.Provider, error){
+		"alibabacloudstack": func() (*schema.Provider, error) { return provider, nil },
+	}
+}
+
+// testAccPreCheckKmsDataGateway skips nodes that have no KMS data gateway reachable, so
+// the data gateway cases never fail on an environment that only serves POP.
+// remove in 3.21.0 when all nodes have KMS POP gateway deployed and legacy path is removed.
+func testAccPreCheckKmsDataGateway(t *testing.T) {
+	rawClient, err := sharedClientForRegion(os.Getenv("ALIBABACLOUDSTACK_REGION"))
+	if err != nil {
+		t.Skipf("Skipping the test case with err: %s", err)
+		t.Skipped()
+	}
+	client := rawClient.(*connectivity.AlibabacloudStackClient)
+	client.Config.Endpoints[connectivity.KmsCode] = ""
+	kmsService := KmsService{client}
+	if _, err := kmsService.ListKmsKeys(1, 1); err != nil {
+		t.Skipf("Skipping the test case with KMS data gateway err: %s", err)
+	}
+}
+
 func testAccPreCheckWithEnvVariable(t *testing.T, envVariableName string) {
 	if v := strings.TrimSpace(os.Getenv(envVariableName)); v == "" {
 		t.Skipf("Skipping the test case with no env variable %s", envVariableName)
