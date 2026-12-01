@@ -198,11 +198,14 @@ func (client *AlibabacloudStackClient) NewTeaSDkClient(productCode string, endpo
 	sdkConfig := client.teaRpcSdkConfig
 	sdkConfig.SetEndpoint(endpoint).SetReadTimeout(client.Config.ClientReadTimeout) // Unit: milliseconds
 	conn, err := rpc.NewClient(&sdkConfig)
-	for key, value := range client.defaultHeaders(productCode) {
-		conn.Headers[key] = &value
-	}
 	if err != nil {
 		return nil, fmt.Errorf("unable to initialize the %s client: %#v", productCode, err)
+	}
+	if conn.Headers == nil {
+		conn.Headers = make(map[string]*string)
+	}
+	for key, value := range client.defaultHeaders(productCode) {
+		conn.Headers[key] = &value
 	}
 	return conn, nil
 }
@@ -528,13 +531,24 @@ func (client *AlibabacloudStackClient) CheckKmsPopGateway() bool {
 	// the result, which would pin such nodes onto the data gateway for good.
 	// DoTeaRequest is bypassed because its resource.Retry(5*time.Minute) wrapper
 	// treats host-not-found and 5xx as retryable (see requestErrorHandler).
-	conn, err := client.NewTeaSDkClient("Kms", endpoint)
+	// We copy the Tea RPC config and force HTTPS because KMS POP gateway always
+	// requires SSL regardless of the provider-level protocol setting.
+	sdkConfig := client.teaRpcSdkConfig
+	sdkConfig.SetEndpoint(endpoint).
+		SetProtocol("HTTPS").
+		SetReadTimeout(kmsPopProbeReadTimeout).
+		SetConnectTimeout(kmsPopProbeConnectTimeout)
+	conn, err := rpc.NewClient(&sdkConfig)
 	if err != nil {
 		log.Printf("[DEBUG] CheckKmsPopGateway: unable to initialize POP client: %v, using KMS data gateway", err)
 		return false
 	}
-	conn.ConnectTimeout = tea.Int(kmsPopProbeConnectTimeout)
-	conn.ReadTimeout = tea.Int(kmsPopProbeReadTimeout)
+	if conn.Headers == nil {
+		conn.Headers = make(map[string]*string)
+	}
+	for key, value := range client.defaultHeaders("Kms") {
+		conn.Headers[key] = &value
+	}
 
 	query := map[string]interface{}{
 		"PageSize":   1,
