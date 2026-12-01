@@ -142,6 +142,8 @@ const DefaultClientRetryCountSmall = 5
 const (
 	kmsPopProbeConnectTimeout = 3000
 	kmsPopProbeReadTimeout    = 5000
+	kmsPopProbeAttempts       = 3
+	kmsPopProbeRetryGap       = time.Second
 )
 
 const Terraform = "HashiCorp-Terraform"
@@ -575,24 +577,36 @@ func (client *AlibabacloudStackClient) CheckKmsPopGateway() bool {
 	runtime.SetReadTimeout(kmsPopProbeReadTimeout)
 
 	log.Printf("[DEBUG] CheckKmsPopGateway: probing POP gateway %s via ListKeys", endpoint)
-	if _, err = conn.DoRequest(&apiname, &protocol, &method, &version, &authType, query, nil, &runtime); err == nil {
-		log.Printf("[DEBUG] CheckKmsPopGateway: POP gateway is available")
-		return true
+	for attempt := 1; attempt <= kmsPopProbeAttempts; attempt++ {
+		_, err = conn.DoRequest(&apiname, &protocol, &method, &version, &authType, query, nil, &runtime)
+		if err == nil {
+			log.Printf("[DEBUG] CheckKmsPopGateway: POP gateway is available (attempt %d/%d)", attempt, kmsPopProbeAttempts)
+			return true
+		}
+		if isKmsPopGatewayMissing(err) {
+			break
+		}
+		log.Printf("[DEBUG] CheckKmsPopGateway: attempt %d/%d failed: %v", attempt, kmsPopProbeAttempts, err)
+		if attempt < kmsPopProbeAttempts {
+			time.Sleep(kmsPopProbeRetryGap)
+		}
 	}
 
-	// No error classification here: every KMS node has the data gateway while only
-	// upgraded ones have POP, so falling back is always safe and staying on a missing
-	// POP is not. Behind a proxy a missing kms-pop also surfaces as a plain 502,
-	// indistinguishable from a live gateway rejecting the probe.
-	reason := "unexpected error"
-	switch {
-	case errmsgs.IsHostNotFound(err):
-		reason = "host not found"
-	case errmsgs.IsExpectedErrors(err, "InvalidAction.NotFound", "NotSupportApi"):
-		reason = "Kms not registered on POP"
-	}
-	log.Printf("[DEBUG] CheckKmsPopGateway: ListKeys on %s failed (%s): %v, using KMS data gateway", endpoint, reason, err)
+	log.Printf("[DEBUG] CheckKmsPopGateway: ListKeys on %s failed: %v, using KMS data gateway", endpoint, err)
 	return false
+}
+
+// isKmsPopGatewayMissing reports the failures retrying cannot turn into a success: the POP
+// host does not exist, or the gateway serves no Kms product. Anything else (5xx, timeout,
+// connection reset) counts as transient and gets retried.
+func isKmsPopGatewayMissing(err error) bool {
+	if err == nil {
+		return false
+	}
+	return errmsgs.IsHostNotFound(err) ||
+		errmsgs.IsExpectedErrors(err, "InvalidAction.NotFound", "NotSupportApi") ||
+		strings.Contains(err.Error(), "missing the product") ||
+		strings.Contains(err.Error(), "Specified api is not found")
 }
 
 // ShouldUseKmsPopGateway probes and caches whether the KMS POP gateway is available.
