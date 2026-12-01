@@ -284,7 +284,7 @@ func flattenKmsDescribeKeyVersionResponse(response map[string]interface{}) kms.D
 // Existing Service methods (dual-path)
 // ---------------------------------------------------------------------------
 
-func (s *KmsService) DescribeKmsKey(id string) (object kms.KeyMetadata, err error) {
+func (s *KmsService) describeKmsKeyRaw(id string) (object kms.KeyMetadata, err error) {
 	if s.client.ShouldUseKmsPopGateway() {
 		log.Printf("[DEBUG] KmsService.DescribeKmsKey: using POP gateway path")
 		request := map[string]interface{}{
@@ -299,12 +299,7 @@ func (s *KmsService) DescribeKmsKey(id string) (object kms.KeyMetadata, err erro
 			err = errmsgs.WrapErrorf(popErr, errmsgs.RequestV1ErrorMsg, id, "DescribeKey", errmsgs.AlibabacloudStackSdkGoERROR, "")
 			return
 		}
-		obj := flattenKmsKeyMetadata(response)
-		if obj.KeyState == "PendingDeletion" {
-			log.Printf("[WARN] Removing KmsKey %s because it's already gone", id)
-			return obj, errmsgs.WrapErrorf(errmsgs.Error(errmsgs.GetNotFoundMessage("KmsKey", id)), errmsgs.NotFoundMsg, errmsgs.ProviderERROR)
-		}
-		return obj, nil
+		return flattenKmsKeyMetadata(response), nil
 	}
 
 	log.Printf("[DEBUG] KmsService.DescribeKmsKey: using legacy path (data gateway, removed in 3.21.0)")
@@ -329,11 +324,27 @@ func (s *KmsService) DescribeKmsKey(id string) (object kms.KeyMetadata, err erro
 		return
 	}
 	addDebug(request.GetActionName(), raw, request.RpcRequest, request)
-	if bresponse.KeyMetadata.KeyState == "PendingDeletion" {
-		log.Printf("[WARN] Removing KmsKey  %s because it's already gone", id)
-		return bresponse.KeyMetadata, errmsgs.WrapErrorf(errmsgs.Error(errmsgs.GetNotFoundMessage("KmsKey", id)), errmsgs.NotFoundMsg, errmsgs.ProviderERROR)
-	}
 	return bresponse.KeyMetadata, nil
+}
+
+// DescribeKmsKey reports a key scheduled for deletion as gone, which is what the resource
+// Read needs in order to drop it from state.
+func (s *KmsService) DescribeKmsKey(id string) (kms.KeyMetadata, error) {
+	object, err := s.describeKmsKeyRaw(id)
+	if err != nil {
+		return object, err
+	}
+	if object.KeyState == "PendingDeletion" {
+		log.Printf("[WARN] Removing KmsKey %s because it's already gone", id)
+		return object, errmsgs.WrapErrorf(errmsgs.Error(errmsgs.GetNotFoundMessage("KmsKey", id)), errmsgs.NotFoundMsg, errmsgs.ProviderERROR)
+	}
+	return object, nil
+}
+
+// DescribeKmsKeyForList keeps PendingDeletion keys readable so the data source can still
+// filter by status="PendingDeletion", matching the pre-POP behaviour.
+func (s *KmsService) DescribeKmsKeyForList(id string) (kms.KeyMetadata, error) {
+	return s.describeKmsKeyRaw(id)
 }
 
 func (s *KmsService) Decrypt(ciphertextBlob string, encryptionContext map[string]interface{}) (*kms.DecryptResponse, error) {

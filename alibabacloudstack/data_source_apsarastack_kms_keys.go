@@ -129,7 +129,7 @@ func dataSourceAlibabacloudStackKmsKeysRead(d *schema.ResourceData, meta interfa
 	}
 	status, statusOk := d.GetOk("status")
 	for _, k := range keyIds {
-		keyMetadata, err := kmsService.DescribeKmsKey(k)
+		keyMetadata, err := kmsService.DescribeKmsKeyForList(k)
 		if err != nil {
 			return errmsgs.WrapError(err)
 		}
