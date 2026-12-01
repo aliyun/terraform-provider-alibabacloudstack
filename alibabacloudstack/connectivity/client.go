@@ -137,6 +137,8 @@ const (
 
 const DefaultClientRetryCountSmall = 5
 
+// Probe bounds for the KMS POP gateway check below. Both die with the data gateway
+// fallback: remove in 3.21.0.
 const (
 	kmsPopProbeConnectTimeout = 3000
 	kmsPopProbeReadTimeout    = 5000
@@ -509,6 +511,9 @@ func (client *AlibabacloudStackClient) WithKmsClient(do func(*kms.Client) (inter
 	return do(client.kmsconn)
 }
 
+// CheckKmsPopGateway probes once whether this node serves KMS through the POP gateway,
+// leaving the data gateway path otherwise.
+// remove in 3.21.0 when all nodes have KMS POP gateway deployed and legacy path is removed.
 func (client *AlibabacloudStackClient) CheckKmsPopGateway() bool {
 	endpoint := client.Config.Endpoints[KmsCode]
 	if endpoint == "" {

@@ -14,6 +14,16 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
+// Every KmsService method has two branches: POP gateway (DoTeaRequest, keyed by
+// KmsCode) selected by ShouldUseKmsPopGateway, and the legacy KMS data gateway
+// (WithKmsClient, keyed by KmsDataCode). Only upgraded nodes serve POP, while every
+// deployed KMS has the data gateway, so the data gateway branch is the compatibility
+// floor.
+//
+// remove in 3.21.0: once all nodes serve KMS through POP, delete the data gateway
+// branches (each logs "using legacy path (data gateway, removed in 3.21.0)"), the
+// KmsDataCode endpoint, CheckKmsPopGateway/ShouldUseKmsPopGateway, the kms_endpoint
+// argument and every *_DataGateway acceptance case.
 type KmsService struct {
 	client *connectivity.AlibabacloudStackClient
 }
@@ -276,7 +286,7 @@ func flattenKmsDescribeKeyVersionResponse(response map[string]interface{}) kms.D
 
 func (s *KmsService) DescribeKmsKey(id string) (object kms.KeyMetadata, err error) {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.DescribeKmsKey: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.DescribeKmsKey: using POP gateway path")
 		request := map[string]interface{}{
 			"KeyId": id,
 		}
@@ -297,7 +307,7 @@ func (s *KmsService) DescribeKmsKey(id string) (object kms.KeyMetadata, err erro
 		return obj, nil
 	}
 
- log.Printf("[DEBUG] KmsService.DescribeKmsKey: using legacy path")
+	log.Printf("[DEBUG] KmsService.DescribeKmsKey: using legacy path (data gateway, removed in 3.21.0)")
 	request := kms.CreateDescribeKeyRequest()
 	s.client.InitRpcRequest(*request.RpcRequest)
 	request.KeyId = id
@@ -328,7 +338,7 @@ func (s *KmsService) DescribeKmsKey(id string) (object kms.KeyMetadata, err erro
 
 func (s *KmsService) Decrypt(ciphertextBlob string, encryptionContext map[string]interface{}) (*kms.DecryptResponse, error) {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.Decrypt: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.Decrypt: using POP gateway path")
 		context, err := json.Marshal(encryptionContext)
 		if err != nil {
 			return nil, errmsgs.WrapError(err)
@@ -354,7 +364,7 @@ func (s *KmsService) Decrypt(ciphertextBlob string, encryptionContext map[string
 	if err != nil {
 		return nil, errmsgs.WrapError(err)
 	}
- log.Printf("[DEBUG] KmsService.Decrypt: using legacy path")
+	log.Printf("[DEBUG] KmsService.Decrypt: using legacy path (data gateway, removed in 3.21.0)")
 	request := kms.CreateDecryptRequest()
 	s.client.InitRpcRequest(*request.RpcRequest)
 	request.CiphertextBlob = ciphertextBlob
@@ -397,7 +407,7 @@ func (s *KmsService) Decrypt2(ciphertextBlob string, encryptionContext map[strin
 		return fmt.Sprint(v), nil
 	}
 
-	log.Printf("[DEBUG] KmsService.Decrypt2: using legacy path")
+	log.Printf("[DEBUG] KmsService.Decrypt2: using legacy path (data gateway, removed in 3.21.0)")
 	request := kms.CreateDecryptRequest()
 	s.client.InitRpcRequest(*request.RpcRequest)
 	request.CiphertextBlob = ciphertextBlob
@@ -419,7 +429,7 @@ func (s *KmsService) Decrypt2(ciphertextBlob string, encryptionContext map[strin
 
 func (s *KmsService) DescribeKmsSecret(id string) (object kms.DescribeSecretResponse, err error) {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.DescribeKmsSecret: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.DescribeKmsSecret: using POP gateway path")
 		request := map[string]interface{}{
 			"SecretName": id,
 			"FetchTags":  "true",
@@ -436,7 +446,7 @@ func (s *KmsService) DescribeKmsSecret(id string) (object kms.DescribeSecretResp
 		return flattenKmsDescribeSecretResponse(response), nil
 	}
 
- log.Printf("[DEBUG] KmsService.DescribeKmsSecret: using legacy path")
+	log.Printf("[DEBUG] KmsService.DescribeKmsSecret: using legacy path (data gateway, removed in 3.21.0)")
 	request := kms.CreateDescribeSecretRequest()
 	s.client.InitRpcRequest(*request.RpcRequest)
 	request.SecretName = id
@@ -464,7 +474,7 @@ func (s *KmsService) DescribeKmsSecret(id string) (object kms.DescribeSecretResp
 
 func (s *KmsService) GetSecretValue(id string) (object kms.GetSecretValueResponse, err error) {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.GetSecretValue: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.GetSecretValue: using POP gateway path")
 		request := map[string]interface{}{
 			"SecretName": id,
 		}
@@ -480,7 +490,7 @@ func (s *KmsService) GetSecretValue(id string) (object kms.GetSecretValueRespons
 		return flattenKmsGetSecretValueResponse(response), nil
 	}
 
- log.Printf("[DEBUG] KmsService.GetSecretValue: using legacy path")
+	log.Printf("[DEBUG] KmsService.GetSecretValue: using legacy path (data gateway, removed in 3.21.0)")
 	request := kms.CreateGetSecretValueRequest()
 	s.client.InitRpcRequest(*request.RpcRequest)
 	request.SecretName = id
@@ -521,7 +531,7 @@ func (s *KmsService) setResourceTags(d *schema.ResourceData, resourceType string
 
 	if len(removed) > 0 {
 		if s.client.ShouldUseKmsPopGateway() {
-   log.Printf("[DEBUG] KmsService.setResourceTags: using POP gateway path")
+			log.Printf("[DEBUG] KmsService.setResourceTags: using POP gateway path")
 			request := map[string]interface{}{
 				"TagKeys": string(mustJsonMarshal(removed)),
 			}
@@ -565,7 +575,7 @@ func (s *KmsService) setResourceTags(d *schema.ResourceData, resourceType string
 	}
 	if len(added) > 0 {
 		if s.client.ShouldUseKmsPopGateway() {
-   log.Printf("[DEBUG] KmsService.setResourceTags: using POP gateway path")
+			log.Printf("[DEBUG] KmsService.setResourceTags: using POP gateway path")
 			request := map[string]interface{}{
 				"Tags": string(mustJsonMarshal(added)),
 			}
@@ -617,7 +627,7 @@ func mustJsonMarshal(v interface{}) []byte {
 
 func (s *KmsService) DescribeKmsAlias(id string) (object kms.KeyMetadata, err error) {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.DescribeKmsAlias: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.DescribeKmsAlias: using POP gateway path")
 		request := map[string]interface{}{
 			"KeyId": id,
 		}
@@ -633,7 +643,7 @@ func (s *KmsService) DescribeKmsAlias(id string) (object kms.KeyMetadata, err er
 		return flattenKmsKeyMetadata(response), nil
 	}
 
- log.Printf("[DEBUG] KmsService.DescribeKmsAlias: using legacy path")
+	log.Printf("[DEBUG] KmsService.DescribeKmsAlias: using legacy path (data gateway, removed in 3.21.0)")
 	request := kms.CreateDescribeKeyRequest()
 	s.client.InitRpcRequest(*request.RpcRequest)
 	request.KeyId = id
@@ -665,7 +675,7 @@ func (s *KmsService) DescribeKmsKeyVersion(id string) (object kms.DescribeKeyVer
 		return
 	}
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.DescribeKmsKeyVersion: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.DescribeKmsKeyVersion: using POP gateway path")
 		request := map[string]interface{}{
 			"KeyId":        parts[0],
 			"KeyVersionId": parts[1],
@@ -678,7 +688,7 @@ func (s *KmsService) DescribeKmsKeyVersion(id string) (object kms.DescribeKeyVer
 		return flattenKmsDescribeKeyVersionResponse(response), nil
 	}
 
- log.Printf("[DEBUG] KmsService.DescribeKmsKeyVersion: using legacy path")
+	log.Printf("[DEBUG] KmsService.DescribeKmsKeyVersion: using legacy path (data gateway, removed in 3.21.0)")
 	request := kms.CreateDescribeKeyVersionRequest()
 	s.client.InitRpcRequest(*request.RpcRequest)
 	request.KeyId = parts[0]
@@ -706,7 +716,7 @@ func (s *KmsService) DescribeKmsKeyVersion(id string) (object kms.DescribeKeyVer
 
 func (s *KmsService) CreateKmsKey(request map[string]interface{}) (*kms.KeyMetadata, error) {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.CreateKmsKey: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.CreateKmsKey: using POP gateway path")
 		response, err := s.client.DoTeaRequest("POST", "Kms", "2016-01-20", "CreateKey", "", nil, nil, request)
 		if err != nil {
 			return nil, errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_kms_key", "CreateKey", errmsgs.AlibabacloudStackSdkGoERROR, "")
@@ -715,7 +725,7 @@ func (s *KmsService) CreateKmsKey(request map[string]interface{}) (*kms.KeyMetad
 		return &obj, nil
 	}
 
- log.Printf("[DEBUG] KmsService.CreateKmsKey: using legacy path")
+	log.Printf("[DEBUG] KmsService.CreateKmsKey: using legacy path (data gateway, removed in 3.21.0)")
 	legacyReq := kms.CreateCreateKeyRequest()
 	s.client.InitRpcRequest(*legacyReq.RpcRequest)
 	if v, ok := request["Description"]; ok {
@@ -756,7 +766,7 @@ func (s *KmsService) CreateKmsKey(request map[string]interface{}) (*kms.KeyMetad
 
 func (s *KmsService) DisableKmsKey(keyId string) error {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.DisableKmsKey: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.DisableKmsKey: using POP gateway path")
 		request := map[string]interface{}{"KeyId": keyId}
 		_, err := s.client.DoTeaRequest("POST", "Kms", "2016-01-20", "DisableKey", "", nil, nil, request)
 		if err != nil {
@@ -765,7 +775,7 @@ func (s *KmsService) DisableKmsKey(keyId string) error {
 		return nil
 	}
 
- log.Printf("[DEBUG] KmsService.DisableKmsKey: using legacy path")
+	log.Printf("[DEBUG] KmsService.DisableKmsKey: using legacy path (data gateway, removed in 3.21.0)")
 	request := kms.CreateDisableKeyRequest()
 	s.client.InitRpcRequest(*request.RpcRequest)
 	request.KeyId = keyId
@@ -786,7 +796,7 @@ func (s *KmsService) DisableKmsKey(keyId string) error {
 
 func (s *KmsService) EnableKmsKey(keyId string) error {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.EnableKmsKey: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.EnableKmsKey: using POP gateway path")
 		request := map[string]interface{}{"KeyId": keyId}
 		_, err := s.client.DoTeaRequest("POST", "Kms", "2016-01-20", "EnableKey", "", nil, nil, request)
 		if err != nil {
@@ -795,7 +805,7 @@ func (s *KmsService) EnableKmsKey(keyId string) error {
 		return nil
 	}
 
- log.Printf("[DEBUG] KmsService.EnableKmsKey: using legacy path")
+	log.Printf("[DEBUG] KmsService.EnableKmsKey: using legacy path (data gateway, removed in 3.21.0)")
 	request := kms.CreateEnableKeyRequest()
 	s.client.InitRpcRequest(*request.RpcRequest)
 	request.KeyId = keyId
@@ -816,7 +826,7 @@ func (s *KmsService) EnableKmsKey(keyId string) error {
 
 func (s *KmsService) UpdateKmsKeyDescription(keyId, description string) error {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.UpdateKmsKeyDescription: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.UpdateKmsKeyDescription: using POP gateway path")
 		request := map[string]interface{}{
 			"KeyId":       keyId,
 			"Description": description,
@@ -828,7 +838,7 @@ func (s *KmsService) UpdateKmsKeyDescription(keyId, description string) error {
 		return nil
 	}
 
- log.Printf("[DEBUG] KmsService.UpdateKmsKeyDescription: using legacy path")
+	log.Printf("[DEBUG] KmsService.UpdateKmsKeyDescription: using legacy path (data gateway, removed in 3.21.0)")
 	request := kms.CreateUpdateKeyDescriptionRequest()
 	s.client.InitRpcRequest(*request.RpcRequest)
 	request.KeyId = keyId
@@ -850,7 +860,7 @@ func (s *KmsService) UpdateKmsKeyDescription(keyId, description string) error {
 
 func (s *KmsService) UpdateKmsKeyRotationPolicy(keyId string, enableAutoRotation bool, rotationInterval string) error {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.UpdateKmsKeyRotationPolicy: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.UpdateKmsKeyRotationPolicy: using POP gateway path")
 		request := map[string]interface{}{
 			"KeyId":                   keyId,
 			"EnableAutomaticRotation": enableAutoRotation,
@@ -863,7 +873,7 @@ func (s *KmsService) UpdateKmsKeyRotationPolicy(keyId string, enableAutoRotation
 		return nil
 	}
 
- log.Printf("[DEBUG] KmsService.UpdateKmsKeyRotationPolicy: using legacy path")
+	log.Printf("[DEBUG] KmsService.UpdateKmsKeyRotationPolicy: using legacy path (data gateway, removed in 3.21.0)")
 	request := kms.CreateUpdateRotationPolicyRequest()
 	s.client.InitRpcRequest(*request.RpcRequest)
 	request.KeyId = keyId
@@ -886,7 +896,7 @@ func (s *KmsService) UpdateKmsKeyRotationPolicy(keyId string, enableAutoRotation
 
 func (s *KmsService) ScheduleKmsKeyDeletion(keyId string, pendingWindowInDays int) error {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.ScheduleKmsKeyDeletion: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.ScheduleKmsKeyDeletion: using POP gateway path")
 		request := map[string]interface{}{
 			"KeyId":               keyId,
 			"PendingWindowInDays": pendingWindowInDays,
@@ -898,7 +908,7 @@ func (s *KmsService) ScheduleKmsKeyDeletion(keyId string, pendingWindowInDays in
 		return nil
 	}
 
- log.Printf("[DEBUG] KmsService.ScheduleKmsKeyDeletion: using legacy path")
+	log.Printf("[DEBUG] KmsService.ScheduleKmsKeyDeletion: using legacy path (data gateway, removed in 3.21.0)")
 	request := kms.CreateScheduleKeyDeletionRequest()
 	s.client.InitRpcRequest(*request.RpcRequest)
 	request.KeyId = keyId
@@ -920,7 +930,7 @@ func (s *KmsService) ScheduleKmsKeyDeletion(keyId string, pendingWindowInDays in
 
 func (s *KmsService) CreateKmsAlias(aliasName, keyId string) error {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.CreateKmsAlias: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.CreateKmsAlias: using POP gateway path")
 		request := map[string]interface{}{
 			"AliasName": aliasName,
 			"KeyId":     keyId,
@@ -932,7 +942,7 @@ func (s *KmsService) CreateKmsAlias(aliasName, keyId string) error {
 		return nil
 	}
 
- log.Printf("[DEBUG] KmsService.CreateKmsAlias: using legacy path")
+	log.Printf("[DEBUG] KmsService.CreateKmsAlias: using legacy path (data gateway, removed in 3.21.0)")
 	request := kms.CreateCreateAliasRequest()
 	s.client.InitRpcRequest(*request.RpcRequest)
 	request.AliasName = aliasName
@@ -954,7 +964,7 @@ func (s *KmsService) CreateKmsAlias(aliasName, keyId string) error {
 
 func (s *KmsService) UpdateKmsAlias(aliasName, keyId string) error {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.UpdateKmsAlias: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.UpdateKmsAlias: using POP gateway path")
 		request := map[string]interface{}{
 			"AliasName": aliasName,
 			"KeyId":     keyId,
@@ -966,7 +976,7 @@ func (s *KmsService) UpdateKmsAlias(aliasName, keyId string) error {
 		return nil
 	}
 
- log.Printf("[DEBUG] KmsService.UpdateKmsAlias: using legacy path")
+	log.Printf("[DEBUG] KmsService.UpdateKmsAlias: using legacy path (data gateway, removed in 3.21.0)")
 	request := kms.CreateUpdateAliasRequest()
 	s.client.InitRpcRequest(*request.RpcRequest)
 	request.AliasName = aliasName
@@ -988,7 +998,7 @@ func (s *KmsService) UpdateKmsAlias(aliasName, keyId string) error {
 
 func (s *KmsService) DeleteKmsAlias(aliasName string) error {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.DeleteKmsAlias: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.DeleteKmsAlias: using POP gateway path")
 		request := map[string]interface{}{
 			"AliasName": aliasName,
 		}
@@ -999,7 +1009,7 @@ func (s *KmsService) DeleteKmsAlias(aliasName string) error {
 		return nil
 	}
 
- log.Printf("[DEBUG] KmsService.DeleteKmsAlias: using legacy path")
+	log.Printf("[DEBUG] KmsService.DeleteKmsAlias: using legacy path (data gateway, removed in 3.21.0)")
 	request := kms.CreateDeleteAliasRequest()
 	s.client.InitRpcRequest(*request.RpcRequest)
 	request.AliasName = aliasName
@@ -1020,7 +1030,7 @@ func (s *KmsService) DeleteKmsAlias(aliasName string) error {
 
 func (s *KmsService) CreateKmsSecret(request map[string]interface{}) (string, error) {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.CreateKmsSecret: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.CreateKmsSecret: using POP gateway path")
 		response, err := s.client.DoTeaRequest("POST", "Kms", "2016-01-20", "CreateSecret", "", nil, nil, request)
 		if err != nil {
 			return "", errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_kms_secret", "CreateSecret", errmsgs.AlibabacloudStackSdkGoERROR, "")
@@ -1028,7 +1038,7 @@ func (s *KmsService) CreateKmsSecret(request map[string]interface{}) (string, er
 		return getStringFromMap(response, "SecretName"), nil
 	}
 
- log.Printf("[DEBUG] KmsService.CreateKmsSecret: using legacy path")
+	log.Printf("[DEBUG] KmsService.CreateKmsSecret: using legacy path (data gateway, removed in 3.21.0)")
 	legacyReq := kms.CreateCreateSecretRequest()
 	s.client.InitRpcRequest(*legacyReq.RpcRequest)
 	if v, ok := request["Description"]; ok {
@@ -1070,7 +1080,7 @@ func (s *KmsService) CreateKmsSecret(request map[string]interface{}) (string, er
 
 func (s *KmsService) UpdateKmsSecret(secretName, description string) error {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.UpdateKmsSecret: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.UpdateKmsSecret: using POP gateway path")
 		request := map[string]interface{}{
 			"SecretName":  secretName,
 			"Description": description,
@@ -1082,7 +1092,7 @@ func (s *KmsService) UpdateKmsSecret(secretName, description string) error {
 		return nil
 	}
 
- log.Printf("[DEBUG] KmsService.UpdateKmsSecret: using legacy path")
+	log.Printf("[DEBUG] KmsService.UpdateKmsSecret: using legacy path (data gateway, removed in 3.21.0)")
 	request := kms.CreateUpdateSecretRequest()
 	s.client.InitRpcRequest(*request.RpcRequest)
 	request.SecretName = secretName
@@ -1103,7 +1113,7 @@ func (s *KmsService) UpdateKmsSecret(secretName, description string) error {
 
 func (s *KmsService) PutKmsSecretValue(request map[string]interface{}) error {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.PutKmsSecretValue: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.PutKmsSecretValue: using POP gateway path")
 		_, err := s.client.DoTeaRequest("POST", "Kms", "2016-01-20", "PutSecretValue", "", nil, nil, request)
 		if err != nil {
 			secretName, _ := request["SecretName"].(string)
@@ -1112,7 +1122,7 @@ func (s *KmsService) PutKmsSecretValue(request map[string]interface{}) error {
 		return nil
 	}
 
- log.Printf("[DEBUG] KmsService.PutKmsSecretValue: using legacy path")
+	log.Printf("[DEBUG] KmsService.PutKmsSecretValue: using legacy path (data gateway, removed in 3.21.0)")
 	legacyReq := kms.CreatePutSecretValueRequest()
 	s.client.InitRpcRequest(*legacyReq.RpcRequest)
 	if v, ok := request["SecretName"]; ok {
@@ -1147,7 +1157,7 @@ func (s *KmsService) PutKmsSecretValue(request map[string]interface{}) error {
 
 func (s *KmsService) DeleteKmsSecret(secretName string, forceDelete bool, recoveryWindow int) error {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.DeleteKmsSecret: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.DeleteKmsSecret: using POP gateway path")
 		request := map[string]interface{}{
 			"SecretName":                 secretName,
 			"ForceDeleteWithoutRecovery": forceDelete,
@@ -1163,7 +1173,7 @@ func (s *KmsService) DeleteKmsSecret(secretName string, forceDelete bool, recove
 		return nil
 	}
 
- log.Printf("[DEBUG] KmsService.DeleteKmsSecret: using legacy path")
+	log.Printf("[DEBUG] KmsService.DeleteKmsSecret: using legacy path (data gateway, removed in 3.21.0)")
 	request := kms.CreateDeleteSecretRequest()
 	s.client.InitRpcRequest(*request.RpcRequest)
 	request.SecretName = secretName
@@ -1188,7 +1198,7 @@ func (s *KmsService) DeleteKmsSecret(secretName string, forceDelete bool, recove
 
 func (s *KmsService) EncryptKms(plaintext, keyId string, encryptionContext map[string]interface{}) (string, error) {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.EncryptKms: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.EncryptKms: using POP gateway path")
 		request := map[string]interface{}{
 			"Plaintext": plaintext,
 			"KeyId":     keyId,
@@ -1207,7 +1217,7 @@ func (s *KmsService) EncryptKms(plaintext, keyId string, encryptionContext map[s
 		return getStringFromMap(response, "CiphertextBlob"), nil
 	}
 
- log.Printf("[DEBUG] KmsService.EncryptKms: using legacy path")
+	log.Printf("[DEBUG] KmsService.EncryptKms: using legacy path (data gateway, removed in 3.21.0)")
 	request := kms.CreateEncryptRequest()
 	s.client.InitRpcRequest(*request.RpcRequest)
 	request.Plaintext = plaintext
@@ -1236,7 +1246,7 @@ func (s *KmsService) EncryptKms(plaintext, keyId string, encryptionContext map[s
 
 func (s *KmsService) ListKmsKeys(pageSize, pageNumber int) (*kms.ListKeysResponse, error) {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.ListKmsKeys: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.ListKmsKeys: using POP gateway path")
 		request := map[string]interface{}{
 			"PageSize":   pageSize,
 			"PageNumber": pageNumber,
@@ -1249,7 +1259,7 @@ func (s *KmsService) ListKmsKeys(pageSize, pageNumber int) (*kms.ListKeysRespons
 		return &obj, nil
 	}
 
- log.Printf("[DEBUG] KmsService.ListKmsKeys: using legacy path")
+	log.Printf("[DEBUG] KmsService.ListKmsKeys: using legacy path (data gateway, removed in 3.21.0)")
 	request := kms.CreateListKeysRequest()
 	s.client.InitRpcRequest(*request.RpcRequest)
 	request.PageSize = requests.NewInteger(pageSize)
@@ -1271,7 +1281,7 @@ func (s *KmsService) ListKmsKeys(pageSize, pageNumber int) (*kms.ListKeysRespons
 
 func (s *KmsService) ListKmsAliases(pageSize, pageNumber int) (*kms.ListAliasesResponse, error) {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.ListKmsAliases: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.ListKmsAliases: using POP gateway path")
 		request := map[string]interface{}{
 			"PageSize":   pageSize,
 			"PageNumber": pageNumber,
@@ -1284,7 +1294,7 @@ func (s *KmsService) ListKmsAliases(pageSize, pageNumber int) (*kms.ListAliasesR
 		return &obj, nil
 	}
 
- log.Printf("[DEBUG] KmsService.ListKmsAliases: using legacy path")
+	log.Printf("[DEBUG] KmsService.ListKmsAliases: using legacy path (data gateway, removed in 3.21.0)")
 	request := kms.CreateListAliasesRequest()
 	s.client.InitRpcRequest(*request.RpcRequest)
 	request.PageSize = requests.NewInteger(pageSize)
@@ -1306,7 +1316,7 @@ func (s *KmsService) ListKmsAliases(pageSize, pageNumber int) (*kms.ListAliasesR
 
 func (s *KmsService) ListKmsSecrets(pageSize, pageNumber int, fetchTags string) (*kms.ListSecretsResponse, error) {
 	if s.client.ShouldUseKmsPopGateway() {
-  log.Printf("[DEBUG] KmsService.ListKmsSecrets: using POP gateway path")
+		log.Printf("[DEBUG] KmsService.ListKmsSecrets: using POP gateway path")
 		request := map[string]interface{}{
 			"PageSize":   pageSize,
 			"PageNumber": pageNumber,
@@ -1322,7 +1332,7 @@ func (s *KmsService) ListKmsSecrets(pageSize, pageNumber int, fetchTags string) 
 		return &obj, nil
 	}
 
- log.Printf("[DEBUG] KmsService.ListKmsSecrets: using legacy path")
+	log.Printf("[DEBUG] KmsService.ListKmsSecrets: using legacy path (data gateway, removed in 3.21.0)")
 	request := kms.CreateListSecretsRequest()
 	s.client.InitRpcRequest(*request.RpcRequest)
 	request.PageSize = requests.NewInteger(pageSize)
