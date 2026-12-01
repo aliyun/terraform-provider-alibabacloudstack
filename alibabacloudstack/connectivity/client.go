@@ -1169,7 +1169,7 @@ func (client *AlibabacloudStackClient) DoTeaRequest(method, popcode, version, ap
 	switch popcode {
 	case "CloudDns", "bms", "EasyAI":
 		protocol = "http"
-	case "CSB":
+	case "CSB", "Kms":
 		protocol = "https"
 	}
 	authType := "AK"
