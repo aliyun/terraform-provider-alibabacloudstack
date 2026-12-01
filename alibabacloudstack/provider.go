@@ -1299,6 +1299,12 @@ func providerConfigure(d *schema.ResourceData) (interface{}, error) {
 			}
 		}
 	}
+	kmsEndpoint := d.Get("kms_endpoint").(string)
+	if kmsEndpoint != "" {
+		// kms_endpoint historically refers to the KMS data gateway (legacy path),
+		// not the POP gateway. Map to KmsDataCode. remove in 3.21.0.
+		config.Endpoints[connectivity.KmsDataCode] = kmsEndpoint
+	}
 	if endpoints, ok := d.GetOk("endpoints"); ok {
 
 		endpointsSet := endpoints.(*schema.Set)
@@ -1329,12 +1335,6 @@ func providerConfigure(d *schema.ResourceData) (interface{}, error) {
 	}
 	if asapiEndpoint, ok := d.GetOk("asapi_endpoint"); ok && asapiEndpoint.(string) != "" {
 		config.Endpoints[connectivity.ASAPICode] = asapiEndpoint.(string)
-	}
-	kmsEndpoint := d.Get("kms_endpoint").(string)
-	if kmsEndpoint != "" {
-		// kms_endpoint historically refers to the KMS data gateway (legacy path),
-		// not the POP gateway. Map to KmsDataCode. remove in 3.21.0.
-		config.Endpoints[connectivity.KmsDataCode] = kmsEndpoint
 	}
 
 	if strings.ToLower(config.Protocol) == "https" {
