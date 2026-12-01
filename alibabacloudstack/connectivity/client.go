@@ -502,30 +502,7 @@ func (client *AlibabacloudStackClient) WithKmsClient(do func(*kms.Client) (inter
 }
 
 func (client *AlibabacloudStackClient) CheckKmsPopGateway() bool {
-	// Try ASAPI gateway first if available
-	asapiEndpoint := client.Config.Endpoints[ASAPICode]
-	if asapiEndpoint != "" {
-		log.Printf("[DEBUG] CheckKmsPopGateway: trying ASAPI gateway %s for ListKeys", asapiEndpoint)
-		req := client.NewCommonRequest("POST", "Kms", "2016-01-20", "ListKeys", "/")
-		req.Domain = asapiEndpoint
-		req.QueryParams["PageNumber"] = "1"
-		req.QueryParams["PageSize"] = "1"
-		_, err := client.ProcessCommonRequest(req)
-		if err == nil {
-			log.Printf("[DEBUG] CheckKmsPopGateway: ASAPI gateway is available")
-			return true
-		}
-		log.Printf("[DEBUG] CheckKmsPopGateway: ASAPI gateway failed with error: %v", err)
-		if errmsgs.IsExpectedErrors(err, "InvalidAction.NotFound", "NotSupportApi") ||
-			errmsgs.IsHostNotFound(err) ||
-			strings.Contains(err.Error(), "missing the product") {
-			log.Printf("[DEBUG] CheckKmsPopGateway: ASAPI gateway not available (expected error), falling back to POP gateway")
-		} else {
-			log.Printf("[DEBUG] CheckKmsPopGateway: ASAPI gateway not available (unexpected error), falling back to POP gateway")
-		}
-	}
-
-	// Fallback to POP gateway probe
+	// Probe POP gateway directly
 	request := map[string]interface{}{
 		"PageSize":   1,
 		"PageNumber": 1,
@@ -1183,6 +1160,11 @@ func (client *AlibabacloudStackClient) DoTeaRequest(method, popcode, version, ap
 		}
 	}
 	query["Product"] = popcode
+	if popcode == "Kms" {
+		delete(query, "Department")
+		delete(query, "OrganizationId")
+		delete(query, "ResourceGroup")
+	}
 
 	var protocol string
 	if strings.ToLower(client.Config.Protocol) == "https" {
@@ -1215,7 +1197,9 @@ func (client *AlibabacloudStackClient) DoTeaRequest(method, popcode, version, ap
 	wait := IncrementalWait(3*time.Second, 3*time.Second)
 	retryTimes := 3
 	err := resource.Retry(5*time.Minute, func() *resource.RetryError {
-		query["ClientToken"] = buildClientToken(popcode, version, apiname)
+		if popcode != "Kms" {
+			query["ClientToken"] = buildClientToken(popcode, version, apiname)
+		}
 
 		var err error
 		// conn must be initialized before each request, as DoRequest will modify the content of conn, which will cause the configuration of conn to be invalid for the next request
