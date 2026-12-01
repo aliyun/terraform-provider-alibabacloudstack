@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"log"
 	"regexp"
+	"time"
 
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/errmsgs"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
@@ -162,19 +164,24 @@ func resourceAlibabacloudStackKmsKeyCreate(d *schema.ResourceData, meta interfac
 	}
 	d.SetId(fmt.Sprintf("%v", keyMetadata.KeyId))
 
-	// Verify that the created key belongs to the expected resource set (dwt_test).
-	// This replaces the previous ReBindResourceGroup call which requires ASCM
-	// modify-resource permission that is not always available in test accounts.
 	ascmService := AscmService{client}
-	resourceSetName, rsErr := ascmService.GetResourceSetNameByInstanceId("kms_instance", keyMetadata.KeyId)
-	if rsErr != nil {
-		log.Printf("[WARN] Failed to query resource set name for key %s: %v", keyMetadata.KeyId, rsErr)
-	} else if resourceSetName == "" {
-		log.Printf("[WARN] Key %s resource set name is empty", keyMetadata.KeyId)
-	} else if resourceSetName != "dwt_test" {
-		log.Printf("[WARN] Key %s is in resource set %q, expected dwt_test", keyMetadata.KeyId, resourceSetName)
-	} else {
-		log.Printf("[INFO] Key %s confirmed in resource set dwt_test", keyMetadata.KeyId)
+	err = resource.Retry(8*time.Minute, func() *resource.RetryError {
+		err = ascmService.ReBindResourceGroup("kms_instance", keyMetadata.KeyId)
+		if err != nil {
+			// Retry on temporary errors
+			return resource.RetryableError(err)
+		}
+		return nil
+	})
+	if err != nil {
+		// ReBindResourceGroup failed after retries. The key has already been created.
+		// To avoid resource leakage, schedule deletion of the created key before
+		// returning the error.
+		log.Printf("[WARN] ReBindResourceGroup failed for key %s, cleaning up created key to avoid resource leakage", keyMetadata.KeyId)
+		if delErr := resourceAlibabacloudStackKmsKeyDelete(d, meta); delErr != nil {
+			return errmsgs.WrapError(fmt.Errorf("failed to move resource group and cleanup key: %v; cleanup error: %v", err, delErr))
+		}
+		return errmsgs.WrapError(err)
 	}
 
 	return nil
