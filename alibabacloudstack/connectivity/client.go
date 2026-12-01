@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"log"
-	"net"
 
 	"github.com/PaesslerAG/jsonpath"
 	"github.com/google/uuid"
@@ -137,6 +136,11 @@ const (
 )
 
 const DefaultClientRetryCountSmall = 5
+
+const (
+	kmsPopProbeConnectTimeout = 3000
+	kmsPopProbeReadTimeout    = 5000
+)
 
 const Terraform = "HashiCorp-Terraform"
 
@@ -512,46 +516,64 @@ func (client *AlibabacloudStackClient) CheckKmsPopGateway() bool {
 		return false
 	}
 
-	// DNS pre-check to avoid 5-minute timeout on non-existent domains.
-	// Nodes with popgw_domain configured but no kms-pop deployed will fail
-	// DNS lookup quickly instead of waiting for DoTeaRequest retry.
-	host := strings.TrimPrefix(strings.TrimPrefix(endpoint, "https://"), "http://")
-	if idx := strings.Index(host, "/"); idx != -1 {
-		host = host[:idx]
-	}
-	if idx := strings.Index(host, ":"); idx != -1 {
-		host = host[:idx]
-	}
-	log.Printf("[DEBUG] CheckKmsPopGateway: DNS pre-check for host %s", host)
-	_, err := net.LookupHost(host)
+	// Availability is decided by calling ListKeys through the same Tea RPC stack and
+	// proxy settings as business requests. A local DNS pre-check would be wrong here:
+	// behind a proxy the target host is resolved by the proxy, so a failing local
+	// lookup does not mean the gateway is missing - and ShouldUseKmsPopGateway caches
+	// the result, which would pin such nodes onto the data gateway for good.
+	// DoTeaRequest is bypassed because its resource.Retry(5*time.Minute) wrapper
+	// treats host-not-found and 5xx as retryable (see requestErrorHandler).
+	conn, err := client.NewTeaSDkClient("Kms", endpoint)
 	if err != nil {
-		log.Printf("[DEBUG] CheckKmsPopGateway: DNS lookup failed for %s: %v, POP gateway not available", host, err)
+		log.Printf("[DEBUG] CheckKmsPopGateway: unable to initialize POP client: %v, using KMS data gateway", err)
 		return false
 	}
+	conn.ConnectTimeout = tea.Int(kmsPopProbeConnectTimeout)
+	conn.ReadTimeout = tea.Int(kmsPopProbeReadTimeout)
 
-	// Probe POP gateway directly
-	request := map[string]interface{}{
+	query := map[string]interface{}{
 		"PageSize":   1,
 		"PageNumber": 1,
+		"RegionId":   client.RegionId,
+		"Product":    "Kms",
 	}
-	log.Printf("[DEBUG] CheckKmsPopGateway: probing POP gateway availability via DoTeaRequest ListKeys")
-	_, err = client.DoTeaRequest("POST", "Kms", "2016-01-20", "ListKeys", "", nil, nil, request)
-	if err != nil {
-		log.Printf("[DEBUG] CheckKmsPopGateway: DoTeaRequest ListKeys failed with error: %v", err)
-		if errmsgs.IsExpectedErrors(err, "InvalidAction.NotFound", "NotSupportApi") ||
-			strings.Contains(err.Error(), "missing the product") {
-			log.Printf("[DEBUG] CheckKmsPopGateway: POP gateway not available (product not registered), falling back to legacy path")
-			return false
-		}
-		// For transient errors (5xx, timeout, auth failure), POP gateway exists
-		// but may be temporarily unavailable. Conservatively assume POP is available
-		// and let the outer retry handle it, avoiding permanent fallback due to
-		// sporadic failures.
-		log.Printf("[DEBUG] CheckKmsPopGateway: POP gateway exists but returned transient error, assuming available")
+	if client.Config.SecurityToken != "" {
+		query["SecurityToken"] = client.Config.SecurityToken
+	}
+
+	apiname := "ListKeys"
+	protocol := "https" // KMS requires SSL
+	method := "POST"
+	version := "2016-01-20"
+	authType := "AK"
+	runtime := util.RuntimeOptions{IgnoreSSL: tea.Bool(client.Config.Insecure)}
+	if client.Config.Proxy != "" {
+		runtime.HttpProxy = &client.Config.Proxy
+		runtime.HttpsProxy = &client.Config.Proxy
+	}
+	runtime.SetAutoretry(false)
+	runtime.SetConnectTimeout(kmsPopProbeConnectTimeout)
+	runtime.SetReadTimeout(kmsPopProbeReadTimeout)
+
+	log.Printf("[DEBUG] CheckKmsPopGateway: probing POP gateway %s via ListKeys", endpoint)
+	if _, err = conn.DoRequest(&apiname, &protocol, &method, &version, &authType, query, nil, &runtime); err == nil {
+		log.Printf("[DEBUG] CheckKmsPopGateway: POP gateway is available")
 		return true
 	}
-	log.Printf("[DEBUG] CheckKmsPopGateway: POP gateway is available")
-	return true
+
+	// No error classification here: every KMS node has the data gateway while only
+	// upgraded ones have POP, so falling back is always safe and staying on a missing
+	// POP is not. Behind a proxy a missing kms-pop also surfaces as a plain 502,
+	// indistinguishable from a live gateway rejecting the probe.
+	reason := "unexpected error"
+	switch {
+	case errmsgs.IsHostNotFound(err):
+		reason = "host not found"
+	case errmsgs.IsExpectedErrors(err, "InvalidAction.NotFound", "NotSupportApi"):
+		reason = "Kms not registered on POP"
+	}
+	log.Printf("[DEBUG] CheckKmsPopGateway: ListKeys on %s failed (%s): %v, using KMS data gateway", endpoint, reason, err)
+	return false
 }
 
 // ShouldUseKmsPopGateway probes and caches whether the KMS POP gateway is available.
