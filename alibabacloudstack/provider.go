@@ -1330,6 +1330,10 @@ func providerConfigure(d *schema.ResourceData) (interface{}, error) {
 	if asapiEndpoint, ok := d.GetOk("asapi_endpoint"); ok && asapiEndpoint.(string) != "" {
 		config.Endpoints[connectivity.ASAPICode] = asapiEndpoint.(string)
 	}
+	kmsEndpoint := d.Get("kms_endpoint").(string)
+	if kmsEndpoint != "" {
+		config.Endpoints[connectivity.KmsCode] = kmsEndpoint
+	}
 
 	if strings.ToLower(config.Protocol) == "https" {
 		config.Protocol = "HTTPS"

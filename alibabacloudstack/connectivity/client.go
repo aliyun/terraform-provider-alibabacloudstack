@@ -483,7 +483,14 @@ func (client *AlibabacloudStackClient) WithKmsClient(do func(*kms.Client) (inter
 			return nil, fmt.Errorf("unable to initialize the KMS client: %#v", err)
 		}
 		// Configure KMS client before assignment to avoid concurrent map writes
-		tmpKmsConn.Domain = endpoint
+		// If ASAPI gateway is available, use ASAPI domain for legacy path to route through ASAPI
+		asapiEndpoint := client.Config.Endpoints[ASAPICode]
+		if asapiEndpoint != "" {
+			log.Printf("[DEBUG] WithKmsClient: using ASAPI endpoint %s for legacy KMS path", asapiEndpoint)
+			tmpKmsConn.Domain = asapiEndpoint
+		} else {
+			tmpKmsConn.Domain = endpoint
+		}
 		tmpKmsConn.SetReadTimeout(time.Duration(client.Config.ClientReadTimeout) * time.Millisecond)
 		tmpKmsConn.SetConnectTimeout(time.Duration(client.Config.ClientConnectTimeout) * time.Millisecond)
 		tmpKmsConn.SourceIp = client.Config.SourceIp
@@ -499,6 +506,30 @@ func (client *AlibabacloudStackClient) WithKmsClient(do func(*kms.Client) (inter
 		client.kmsconn = tmpKmsConn
 	}
 	return do(client.kmsconn)
+}
+
+// DoKmsLegacyRequest sends KMS API requests via CommonRequest (ASAPI-compatible).
+// Used when POP gateway is not available, routing through ASAPI gateway if configured.
+func (client *AlibabacloudStackClient) DoKmsLegacyRequest(apiName string, query map[string]string) (map[string]interface{}, error) {
+	req := client.NewCommonRequest("POST", "Kms", "2016-01-20", apiName, "/")
+	// Route through ASAPI gateway if configured, otherwise SDK will use default KMS endpoint
+	asapiEndpoint := client.Config.Endpoints[ASAPICode]
+	if asapiEndpoint != "" {
+		log.Printf("[DEBUG] DoKmsLegacyRequest: routing through ASAPI endpoint %s", asapiEndpoint)
+		req.Domain = asapiEndpoint
+	}
+	for k, v := range query {
+		req.QueryParams[k] = v
+	}
+	resp, err := client.ProcessCommonRequest(req)
+	if err != nil {
+		return nil, err
+	}
+	var result map[string]interface{}
+	if err := json.Unmarshal(resp.GetHttpContentBytes(), &result); err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 func (client *AlibabacloudStackClient) CheckKmsPopGateway() bool {
