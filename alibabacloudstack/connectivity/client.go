@@ -502,6 +502,30 @@ func (client *AlibabacloudStackClient) WithKmsClient(do func(*kms.Client) (inter
 }
 
 func (client *AlibabacloudStackClient) CheckKmsPopGateway() bool {
+	// Try ASAPI gateway first if available
+	asapiEndpoint := client.Config.Endpoints[ASAPICode]
+	if asapiEndpoint != "" {
+		log.Printf("[DEBUG] CheckKmsPopGateway: trying ASAPI gateway %s for ListKeys", asapiEndpoint)
+		req := client.NewCommonRequest("POST", "Kms", "2016-01-20", "ListKeys", "/")
+		req.Domain = asapiEndpoint
+		req.QueryParams["PageNumber"] = "1"
+		req.QueryParams["PageSize"] = "1"
+		_, err := client.ProcessCommonRequest(req)
+		if err == nil {
+			log.Printf("[DEBUG] CheckKmsPopGateway: ASAPI gateway is available")
+			return true
+		}
+		log.Printf("[DEBUG] CheckKmsPopGateway: ASAPI gateway failed with error: %v", err)
+		if errmsgs.IsExpectedErrors(err, "InvalidAction.NotFound", "NotSupportApi") ||
+			errmsgs.IsHostNotFound(err) ||
+			strings.Contains(err.Error(), "missing the product") {
+			log.Printf("[DEBUG] CheckKmsPopGateway: ASAPI gateway not available (expected error), falling back to POP gateway")
+		} else {
+			log.Printf("[DEBUG] CheckKmsPopGateway: ASAPI gateway not available (unexpected error), falling back to POP gateway")
+		}
+	}
+
+	// Fallback to POP gateway probe
 	request := map[string]interface{}{
 		"PageSize":   1,
 		"PageNumber": 1,
@@ -1172,6 +1196,7 @@ func (client *AlibabacloudStackClient) DoTeaRequest(method, popcode, version, ap
 	case "CSB", "Kms":
 		protocol = "https"
 	}
+	log.Printf("[DEBUG] DoTeaRequest: protocol=%s, endpoint=%s, popcode=%s, api=%s, pathpattern=%s", protocol, endpoint, popcode, apiname, pathpattern)
 	authType := "AK"
 
 	runtime := util.RuntimeOptions{IgnoreSSL: tea.Bool(client.Config.Insecure)}
