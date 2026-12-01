@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"log"
+	"net"
 
 	"github.com/PaesslerAG/jsonpath"
 	"github.com/google/uuid"
@@ -469,10 +470,13 @@ func (client *AlibabacloudStackClient) getHttpProxy() (proxy *url.URL, err error
 	return proxy, err
 }
 
+// WithKmsClient initializes the KMS client using the data gateway endpoint (KmsDataCode).
+// This is the legacy path for nodes without KMS POP gateway deployed.
+// remove in 3.21.0 when all nodes have KMS POP gateway.
 func (client *AlibabacloudStackClient) WithKmsClient(do func(*kms.Client) (interface{}, error)) (interface{}, error) {
 	// Initialize the KMS client if necessary
 	if client.kmsconn == nil {
-		endpoint := client.Config.Endpoints[KmsCode]
+		endpoint := client.Config.Endpoints[KmsDataCode]
 		if endpoint == "" {
 			return nil, fmt.Errorf("[ERROR] unable to initialize the KMS client: endpoint or domain is not provided")
 		}
@@ -483,14 +487,7 @@ func (client *AlibabacloudStackClient) WithKmsClient(do func(*kms.Client) (inter
 			return nil, fmt.Errorf("unable to initialize the KMS client: %#v", err)
 		}
 		// Configure KMS client before assignment to avoid concurrent map writes
-		// If ASAPI gateway is available, use ASAPI domain for legacy path to route through ASAPI
-		asapiEndpoint := client.Config.Endpoints[ASAPICode]
-		if asapiEndpoint != "" {
-			log.Printf("[DEBUG] WithKmsClient: using ASAPI endpoint %s for legacy KMS path", asapiEndpoint)
-			tmpKmsConn.Domain = asapiEndpoint
-		} else {
-			tmpKmsConn.Domain = endpoint
-		}
+		tmpKmsConn.Domain = endpoint
 		tmpKmsConn.SetReadTimeout(time.Duration(client.Config.ClientReadTimeout) * time.Millisecond)
 		tmpKmsConn.SetConnectTimeout(time.Duration(client.Config.ClientConnectTimeout) * time.Millisecond)
 		tmpKmsConn.SourceIp = client.Config.SourceIp
@@ -508,55 +505,57 @@ func (client *AlibabacloudStackClient) WithKmsClient(do func(*kms.Client) (inter
 	return do(client.kmsconn)
 }
 
-// DoKmsLegacyRequest sends KMS API requests via CommonRequest (ASAPI-compatible).
-// Used when POP gateway is not available, routing through ASAPI gateway if configured.
-func (client *AlibabacloudStackClient) DoKmsLegacyRequest(apiName string, query map[string]string) (map[string]interface{}, error) {
-	req := client.NewCommonRequest("POST", "Kms", "2016-01-20", apiName, "/")
-	// Route through ASAPI gateway if configured, otherwise SDK will use default KMS endpoint
-	asapiEndpoint := client.Config.Endpoints[ASAPICode]
-	if asapiEndpoint != "" {
-		log.Printf("[DEBUG] DoKmsLegacyRequest: routing through ASAPI endpoint %s", asapiEndpoint)
-		req.Domain = asapiEndpoint
-	}
-	for k, v := range query {
-		req.QueryParams[k] = v
-	}
-	resp, err := client.ProcessCommonRequest(req)
-	if err != nil {
-		return nil, err
-	}
-	var result map[string]interface{}
-	if err := json.Unmarshal(resp.GetHttpContentBytes(), &result); err != nil {
-		return nil, err
-	}
-	return result, nil
-}
-
 func (client *AlibabacloudStackClient) CheckKmsPopGateway() bool {
+	endpoint := client.Config.Endpoints[KmsCode]
+	if endpoint == "" {
+		log.Printf("[DEBUG] CheckKmsPopGateway: POP endpoint is empty, skipping probe")
+		return false
+	}
+
+	// DNS pre-check to avoid 5-minute timeout on non-existent domains.
+	// Nodes with popgw_domain configured but no kms-pop deployed will fail
+	// DNS lookup quickly instead of waiting for DoTeaRequest retry.
+	host := strings.TrimPrefix(strings.TrimPrefix(endpoint, "https://"), "http://")
+	if idx := strings.Index(host, "/"); idx != -1 {
+		host = host[:idx]
+	}
+	if idx := strings.Index(host, ":"); idx != -1 {
+		host = host[:idx]
+	}
+	log.Printf("[DEBUG] CheckKmsPopGateway: DNS pre-check for host %s", host)
+	_, err := net.LookupHost(host)
+	if err != nil {
+		log.Printf("[DEBUG] CheckKmsPopGateway: DNS lookup failed for %s: %v, POP gateway not available", host, err)
+		return false
+	}
+
 	// Probe POP gateway directly
 	request := map[string]interface{}{
 		"PageSize":   1,
 		"PageNumber": 1,
 	}
 	log.Printf("[DEBUG] CheckKmsPopGateway: probing POP gateway availability via DoTeaRequest ListKeys")
-	_, err := client.DoTeaRequest("POST", "Kms", "2016-01-20", "ListKeys", "", nil, nil, request)
+	_, err = client.DoTeaRequest("POST", "Kms", "2016-01-20", "ListKeys", "", nil, nil, request)
 	if err != nil {
 		log.Printf("[DEBUG] CheckKmsPopGateway: DoTeaRequest ListKeys failed with error: %v", err)
 		if errmsgs.IsExpectedErrors(err, "InvalidAction.NotFound", "NotSupportApi") ||
-			errmsgs.IsHostNotFound(err) ||
 			strings.Contains(err.Error(), "missing the product") {
-			log.Printf("[DEBUG] CheckKmsPopGateway: POP gateway not available (expected error), falling back to legacy path")
+			log.Printf("[DEBUG] CheckKmsPopGateway: POP gateway not available (product not registered), falling back to legacy path")
 			return false
 		}
-		// For other errors (auth failure, param invalid, etc.), conservatively
-		// assume POP gateway is not available and let the legacy path handle it.
-		log.Printf("[DEBUG] CheckKmsPopGateway: POP gateway not available (unexpected error), falling back to legacy path")
-		return false
+		// For transient errors (5xx, timeout, auth failure), POP gateway exists
+		// but may be temporarily unavailable. Conservatively assume POP is available
+		// and let the outer retry handle it, avoiding permanent fallback due to
+		// sporadic failures.
+		log.Printf("[DEBUG] CheckKmsPopGateway: POP gateway exists but returned transient error, assuming available")
+		return true
 	}
 	log.Printf("[DEBUG] CheckKmsPopGateway: POP gateway is available")
 	return true
 }
 
+// ShouldUseKmsPopGateway probes and caches whether the KMS POP gateway is available.
+// remove in 3.21.0 when all nodes have KMS POP gateway deployed and legacy path is removed.
 func (client *AlibabacloudStackClient) ShouldUseKmsPopGateway() bool {
 	client.kmsPopGatewayMutex.Lock()
 	defer client.kmsPopGatewayMutex.Unlock()

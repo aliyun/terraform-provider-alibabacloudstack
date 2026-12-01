@@ -1332,7 +1332,9 @@ func providerConfigure(d *schema.ResourceData) (interface{}, error) {
 	}
 	kmsEndpoint := d.Get("kms_endpoint").(string)
 	if kmsEndpoint != "" {
-		config.Endpoints[connectivity.KmsCode] = kmsEndpoint
+		// kms_endpoint historically refers to the KMS data gateway (legacy path),
+		// not the POP gateway. Map to KmsDataCode. remove in 3.21.0.
+		config.Endpoints[connectivity.KmsDataCode] = kmsEndpoint
 	}
 
 	if strings.ToLower(config.Protocol) == "https" {
@@ -1392,6 +1394,7 @@ func init() {
 		"popgw_domain":           "Use this to override the default domain. It's typically used to connect to custom domain.",
 		"client_read_timeout":    "The maximum duration (in milliseconds) for reading a single response from the API server. Default is 60000 ms (60 seconds).",
 		"client_connect_timeout": "The maximum duration (in milliseconds) for establishing a connection to the API server. Default is 60000 ms (60 seconds).",
+		"kmsdata_endpoint":       "The endpoint of KMS data gateway for legacy path (without POP gateway). remove in 3.21.0.",
 	}
 }
 func endpointsSchema() *schema.Schema {

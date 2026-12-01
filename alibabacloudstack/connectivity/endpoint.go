@@ -106,6 +106,9 @@ const (
 	BssDataCode = ServiceCode("BSSDATA")
 	OtsDataCode = ServiceCode("OTSDATA")
 
+	// KMS data gateway for legacy path (without POP gateway); remove in 3.21.0 when all nodes have KMS POP gateway deployed
+	KmsDataCode = ServiceCode("KMSDATA")
+
 	// ASAPI
 	ASAPICode = ServiceCode("ASAPI")
 )
@@ -445,6 +448,11 @@ var PopEndpoints = map[ServiceCode]PopEndpoint{
 	KmsCode: PopEndpoint{
 		"kms-pop.{{.domain}}",
 		"kms-pop.{{.region}}.{{.domain}}",
+	},
+	// KMS data gateway endpoint for legacy path; remove in 3.21.0
+	KmsDataCode: PopEndpoint{
+		"kms.{{.region}}.{{.domain}}",
+		"kms.{{.region}}.{{.domain}}",
 	},
 	SLSCode: PopEndpoint{
 		"sls.{{.region}}.{{.domain}}",
