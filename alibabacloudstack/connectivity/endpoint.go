@@ -443,8 +443,8 @@ var PopEndpoints = map[ServiceCode]PopEndpoint{
 		"public.asapi.{{.region}}.{{.domain}}",
 	}, // 3.18.3 new sites will not be opened
 	KmsCode: PopEndpoint{
-		"kms.{{.region}}.{{.domain}}",
-		"kms.{{.region}}.{{.domain}}",
+		"kms-pop.{{.domain}}",
+		"kms-pop.{{.region}}.{{.domain}}",
 	},
 	SLSCode: PopEndpoint{
 		"sls.{{.region}}.{{.domain}}",

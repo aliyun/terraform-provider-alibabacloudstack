@@ -4,7 +4,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/aliyun/alibaba-cloud-sdk-go/services/kms"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/errmsgs"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -44,39 +43,25 @@ func resourceAlibabacloudStackKmsCiphertext() *schema.Resource {
 
 func resourceAlibabacloudStackKmsCiphertextCreate(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*connectivity.AlibabacloudStackClient)
+	kmsService := KmsService{client}
 
 	// Since a ciphertext has no ID, we create an ID based on
 	// current unix time.
 	d.SetId(strconv.FormatInt(time.Now().Unix(), 16))
 
-	request := kms.CreateEncryptRequest()
-	client.InitRpcRequest(*request.RpcRequest)
+	plaintext := d.Get("plaintext").(string)
+	keyId := d.Get("key_id").(string)
 
-	request.Plaintext = d.Get("plaintext").(string)
-	request.KeyId = d.Get("key_id").(string)
-
+	var encryptionContext map[string]interface{}
 	if context := d.Get("encryption_context"); context != nil {
-		cm := context.(map[string]interface{})
-		contextJson, err := convertMaptoJsonString(cm)
-		if err != nil {
-			return errmsgs.WrapErrorf(err, errmsgs.DefaultErrorMsg, "alibabacloudstack_kms_ciphertext", request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR)
-		}
-		request.EncryptionContext = string(contextJson)
+		encryptionContext = context.(map[string]interface{})
 	}
 
-	raw, err := client.WithKmsClient(func(kmsClient *kms.Client) (interface{}, error) {
-		return kmsClient.Encrypt(request)
-	})
+	ciphertextBlob, err := kmsService.EncryptKms(plaintext, keyId, encryptionContext)
 	if err != nil {
-		errmsg := ""
-		if response, ok := raw.(*kms.EncryptResponse); ok {
-			errmsg = errmsgs.GetBaseResponseErrorMessage(response.BaseResponse)
-		}
-		return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_kms_ciphertext", request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
+		return errmsgs.WrapError(err)
 	}
-	addDebug(request.GetActionName(), raw, request.RpcRequest, request)
-	response, _ := raw.(*kms.EncryptResponse)
-	d.Set("ciphertext_blob", response.CiphertextBlob)
+	d.Set("ciphertext_blob", ciphertextBlob)
 
 	return nil
 }

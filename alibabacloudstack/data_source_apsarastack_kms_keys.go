@@ -3,8 +3,6 @@ package alibabacloudstack
 import (
 	"regexp"
 
-	"github.com/aliyun/alibaba-cloud-sdk-go/sdk/requests"
-	"github.com/aliyun/alibaba-cloud-sdk-go/services/kms"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/errmsgs"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -93,9 +91,7 @@ func dataSourceAlibabacloudStackKmsKeys() *schema.Resource {
 
 func dataSourceAlibabacloudStackKmsKeysRead(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*connectivity.AlibabacloudStackClient)
-
-	request := kms.CreateListKeysRequest()
-	client.InitRpcRequest(*request.RpcRequest)
+	kmsService := KmsService{client}
 
 	idsMap := getIdsStringFilter(d)
 
@@ -103,20 +99,11 @@ func dataSourceAlibabacloudStackKmsKeysRead(d *schema.ResourceData, meta interfa
 	var ids []string
 	var keyIds []string
 
-	request.PageSize = requests.NewInteger(PageSizeLarge)
-	request.PageNumber = requests.NewInteger(1)
-	for true {
-		raw, err := client.WithKmsClient(func(kmsClient *kms.Client) (interface{}, error) {
-			return kmsClient.ListKeys(request)
-		})
-		response, ok := raw.(*kms.ListKeysResponse)
-		addDebug(request.GetActionName(), raw, request.RpcRequest, request)
+	pageNumber := 1
+	for {
+		response, err := kmsService.ListKmsKeys(PageSizeLarge, pageNumber)
 		if err != nil {
-			errmsg := ""
-			if ok {
-				errmsg = errmsgs.GetBaseResponseErrorMessage(response.BaseResponse)
-			}
-			return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_kms_keys", request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
+			return errmsgs.WrapError(err)
 		}
 		for _, key := range response.Keys.Key {
 			if len(idsMap) > 0 {
@@ -132,11 +119,7 @@ func dataSourceAlibabacloudStackKmsKeysRead(d *schema.ResourceData, meta interfa
 		if len(response.Keys.Key) < PageSizeLarge {
 			break
 		}
-		page, err := getNextpageNumber(request.PageNumber)
-		if err != nil {
-			return errmsgs.WrapError(err)
-		}
-		request.PageNumber = page
+		pageNumber++
 	}
 
 	descriptionRegex, ok := d.GetOk("description_regex")
@@ -146,41 +129,28 @@ func dataSourceAlibabacloudStackKmsKeysRead(d *schema.ResourceData, meta interfa
 	}
 	status, statusOk := d.GetOk("status")
 	for _, k := range keyIds {
-
-		request := kms.CreateDescribeKeyRequest()
-		client.InitRpcRequest(*request.RpcRequest)
-
-		request.KeyId = k
-		raw, err := client.WithKmsClient(func(kmsClient *kms.Client) (interface{}, error) {
-			return kmsClient.DescribeKey(request)
-		})
-		response, ok := raw.(*kms.DescribeKeyResponse)
-		addDebug(request.GetActionName(), raw, request.RpcRequest, request)
+		keyMetadata, err := kmsService.DescribeKmsKey(k)
 		if err != nil {
-			errmsg := ""
-			if ok {
-				errmsg = errmsgs.GetBaseResponseErrorMessage(response.BaseResponse)
-			}
-			return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, k, request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
+			return errmsgs.WrapError(err)
 		}
-		if r != nil && !r.MatchString(response.KeyMetadata.Description) {
+		if r != nil && !r.MatchString(keyMetadata.Description) {
 			continue
 		}
-		if statusOk && status != "" && status != response.KeyMetadata.KeyState {
+		if statusOk && status != "" && status != keyMetadata.KeyState {
 			continue
 		}
 		mapping := map[string]interface{}{
-			"id":            response.KeyMetadata.KeyId,
-			"arn":           response.KeyMetadata.Arn,
-			"description":   response.KeyMetadata.Description,
-			"status":        response.KeyMetadata.KeyState,
-			"creation_date": response.KeyMetadata.CreationDate,
-			"delete_date":   response.KeyMetadata.DeleteDate,
-			"creator":       response.KeyMetadata.Creator,
+			"id":            keyMetadata.KeyId,
+			"arn":           keyMetadata.Arn,
+			"description":   keyMetadata.Description,
+			"status":        keyMetadata.KeyState,
+			"creation_date": keyMetadata.CreationDate,
+			"delete_date":   keyMetadata.DeleteDate,
+			"creator":       keyMetadata.Creator,
 		}
 
 		s = append(s, mapping)
-		ids = append(ids, response.KeyMetadata.KeyId)
+		ids = append(ids, keyMetadata.KeyId)
 	}
 
 	d.SetId(dataResourceIdHash(ids))

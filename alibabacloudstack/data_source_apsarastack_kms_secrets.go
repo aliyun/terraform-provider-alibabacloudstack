@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"regexp"
 
-	"github.com/aliyun/alibaba-cloud-sdk-go/sdk/requests"
 	"github.com/aliyun/alibaba-cloud-sdk-go/services/kms"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/errmsgs"
@@ -74,12 +73,8 @@ func dataSourceAlibabacloudStackKmsSecrets() *schema.Resource {
 
 func dataSourceAlibabacloudStackKmsSecretsRead(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*connectivity.AlibabacloudStackClient)
+	kmsService := KmsService{client}
 
-	request := kms.CreateListSecretsRequest()
-	client.InitRpcRequest(*request.RpcRequest)
-
-	request.PageSize = requests.NewInteger(PageSizeLarge)
-	request.PageNumber = requests.NewInteger(1)
 	var objects []kms.Secret
 	var nameRegex *regexp.Regexp
 	if v, ok := d.GetOk("name_regex"); ok {
@@ -90,28 +85,23 @@ func dataSourceAlibabacloudStackKmsSecretsRead(d *schema.ResourceData, meta inte
 		nameRegex = r
 	}
 	idsMap := getIdsStringFilter(d)
+
+	fetchTags := ""
 	if v, ok := d.GetOk("fetch_tags"); ok {
-		request.FetchTags = fmt.Sprintf("%v", v.(bool))
+		fetchTags = fmt.Sprintf("%v", v.(bool))
 	}
 
 	tagsMap := make(map[string]interface{})
 	if v, ok := d.GetOk("tags"); ok && len(v.(map[string]interface{})) > 0 {
 		tagsMap = v.(map[string]interface{})
 	}
-	for {
-		raw, err := client.WithKmsClient(func(kmsClient *kms.Client) (interface{}, error) {
-			return kmsClient.ListSecrets(request)
-		})
-		response, ok := raw.(*kms.ListSecretsResponse)
-		if err != nil {
-			errmsg := ""
-			if ok {
-				errmsg = errmsgs.GetBaseResponseErrorMessage(response.BaseResponse)
-			}
-			return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_kms_secrets", request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
-		}
-		addDebug(request.GetActionName(), raw)
 
+	pageNumber := 1
+	for {
+		response, err := kmsService.ListKmsSecrets(PageSizeLarge, pageNumber, fetchTags)
+		if err != nil {
+			return errmsgs.WrapError(err)
+		}
 		for _, item := range response.SecretList.Secret {
 			if nameRegex != nil {
 				if !nameRegex.MatchString(item.SecretName) {
@@ -143,12 +133,7 @@ func dataSourceAlibabacloudStackKmsSecretsRead(d *schema.ResourceData, meta inte
 		if len(response.SecretList.Secret) < PageSizeLarge {
 			break
 		}
-
-		page, err := getNextpageNumber(request.PageNumber)
-		if err != nil {
-			return errmsgs.WrapError(err)
-		}
-		request.PageNumber = page
+		pageNumber++
 	}
 	ids := make([]string, len(objects))
 	names := make([]string, len(objects))

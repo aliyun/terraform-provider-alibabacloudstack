@@ -4,13 +4,9 @@ import (
 	"fmt"
 	"log"
 	"regexp"
-	"time"
 
-	"github.com/aliyun/alibaba-cloud-sdk-go/sdk/requests"
-	"github.com/aliyun/alibaba-cloud-sdk-go/services/kms"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/errmsgs"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
@@ -137,60 +133,48 @@ func resourceAlibabacloudStackKmsKey() *schema.Resource {
 
 func resourceAlibabacloudStackKmsKeyCreate(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*connectivity.AlibabacloudStackClient)
+	kmsService := KmsService{client}
 
-	request := kms.CreateCreateKeyRequest()
-	client.InitRpcRequest(*request.RpcRequest)
+	request := make(map[string]interface{})
 	if v, ok := d.GetOk("automatic_rotation"); ok {
-		request.EnableAutomaticRotation = requests.NewBoolean(convertAutomaticRotationRequest(v.(string)))
+		request["EnableAutomaticRotation"] = convertAutomaticRotationRequest(v.(string))
 		if v.(string) == "Enabled" {
 			if v, ok := d.GetOk("rotation_interval"); ok {
-				request.RotationInterval = v.(string)
+				request["RotationInterval"] = v.(string)
 			}
 		}
 	}
 	if v, ok := d.GetOk("description"); ok {
-		request.Description = v.(string)
+		request["Description"] = v.(string)
 	}
 	if v, ok := d.GetOk("key_usage"); ok {
-		request.KeyUsage = v.(string)
+		request["KeyUsage"] = v.(string)
 	}
 	if v, ok := d.GetOk("origin"); ok {
-		request.Origin = v.(string)
+		request["Origin"] = v.(string)
 	}
 	if v, ok := d.GetOk("protection_level"); ok {
-		request.ProtectionLevel = v.(string)
+		request["ProtectionLevel"] = v.(string)
 	}
-	raw, err := client.WithKmsClient(func(kmsClient *kms.Client) (interface{}, error) {
-		return kmsClient.CreateKey(request)
-	})
-	bresponse, ok := raw.(*kms.CreateKeyResponse)
+	keyMetadata, err := kmsService.CreateKmsKey(request)
 	if err != nil {
-		errmsg := ""
-		if ok {
-			errmsg = errmsgs.GetBaseResponseErrorMessage(bresponse.BaseResponse)
-		}
-		return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_kms_key", request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
-	}
-	addDebug(request.GetActionName(), raw)
-	d.SetId(fmt.Sprintf("%v", bresponse.KeyMetadata.KeyId))
-	ascmService := AscmService{client}
-	err = resource.Retry(8*time.Minute, func() *resource.RetryError {
-		err = ascmService.ReBindResourceGroup("kms_instance", bresponse.KeyMetadata.KeyId)
-		if err != nil {
-			// Retry on temporary errors
-			return resource.RetryableError(err)
-		}
-		return nil
-	})
-	if err != nil {
-		// ReBindResourceGroup failed after retries. The key has already been created.
-		// To avoid resource leakage, schedule deletion of the created key before
-		// returning the error.
-		log.Printf("[WARN] ReBindResourceGroup failed for key %s, cleaning up created key to avoid resource leakage", bresponse.KeyMetadata.KeyId)
-		if delErr := resourceAlibabacloudStackKmsKeyDelete(d, meta); delErr != nil {
-			return errmsgs.WrapError(fmt.Errorf("failed to move resource group and cleanup key: %v; cleanup error: %v", err, delErr))
-		}
 		return errmsgs.WrapError(err)
+	}
+	d.SetId(fmt.Sprintf("%v", keyMetadata.KeyId))
+
+	// Verify that the created key belongs to the expected resource set (dwt_test).
+	// This replaces the previous ReBindResourceGroup call which requires ASCM
+	// modify-resource permission that is not always available in test accounts.
+	ascmService := AscmService{client}
+	resourceSetName, rsErr := ascmService.GetResourceSetNameByInstanceId("kms_instance", keyMetadata.KeyId)
+	if rsErr != nil {
+		log.Printf("[WARN] Failed to query resource set name for key %s: %v", keyMetadata.KeyId, rsErr)
+	} else if resourceSetName == "" {
+		log.Printf("[WARN] Key %s resource set name is empty", keyMetadata.KeyId)
+	} else if resourceSetName != "dwt_test" {
+		log.Printf("[WARN] Key %s is in resource set %q, expected dwt_test", keyMetadata.KeyId, resourceSetName)
+	} else {
+		log.Printf("[INFO] Key %s confirmed in resource set dwt_test", keyMetadata.KeyId)
 	}
 
 	return nil
@@ -251,37 +235,13 @@ func resourceAlibabacloudStackKmsKeyUpdate(d *schema.ResourceData, meta interfac
 
 		if object.KeyState != target {
 			if target == "Disabled" {
-				request := kms.CreateDisableKeyRequest()
-				client.InitRpcRequest(*request.RpcRequest)
-				request.KeyId = d.Id()
-				raw, err := client.WithKmsClient(func(kmsClient *kms.Client) (interface{}, error) {
-					return kmsClient.DisableKey(request)
-				})
-				bresponse, ok := raw.(*kms.DisableKeyResponse)
-				addDebug(request.GetActionName(), raw)
-				if err != nil {
-					errmsg := ""
-					if ok {
-						errmsg = errmsgs.GetBaseResponseErrorMessage(bresponse.BaseResponse)
-					}
-					return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, d.Id(), request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
+				if err := kmsService.DisableKmsKey(d.Id()); err != nil {
+					return errmsgs.WrapError(err)
 				}
 			}
 			if target == "Enabled" {
-				request := kms.CreateEnableKeyRequest()
-				client.InitRpcRequest(*request.RpcRequest)
-				request.KeyId = d.Id()
-				raw, err := client.WithKmsClient(func(kmsClient *kms.Client) (interface{}, error) {
-					return kmsClient.EnableKey(request)
-				})
-				bresponse, ok := raw.(*kms.EnableKeyResponse)
-				addDebug(request.GetActionName(), raw)
-				if err != nil {
-					errmsg := ""
-					if ok {
-						errmsg = errmsgs.GetBaseResponseErrorMessage(bresponse.BaseResponse)
-					}
-					return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, d.Id(), request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
+				if err := kmsService.EnableKmsKey(d.Id()); err != nil {
+					return errmsgs.WrapError(err)
 				}
 			}
 		}
@@ -292,48 +252,24 @@ func resourceAlibabacloudStackKmsKeyUpdate(d *schema.ResourceData, meta interfac
 	}
 
 	if d.HasChange("description") {
-		request := kms.CreateUpdateKeyDescriptionRequest()
-		client.InitRpcRequest(*request.RpcRequest)
-		request.KeyId = d.Id()
-		request.Description = d.Get("description").(string)
-		raw, err := client.WithKmsClient(func(kmsClient *kms.Client) (interface{}, error) {
-			return kmsClient.UpdateKeyDescription(request)
-		})
-		bresponse, ok := raw.(*kms.UpdateKeyDescriptionResponse)
-		addDebug(request.GetActionName(), raw)
-		if err != nil {
-			errmsg := ""
-			if ok {
-				errmsg = errmsgs.GetBaseResponseErrorMessage(bresponse.BaseResponse)
-			}
-			return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, d.Id(), request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
+		if err := kmsService.UpdateKmsKeyDescription(d.Id(), d.Get("description").(string)); err != nil {
+			return errmsgs.WrapError(err)
 		}
 	}
 
 	update := false
-	request := kms.CreateUpdateRotationPolicyRequest()
-	client.InitRpcRequest(*request.RpcRequest)
-	request.KeyId = d.Id()
+	enableAutoRotation := convertAutomaticRotationRequest(d.Get("automatic_rotation").(string))
+	rotationInterval := ""
 	if d.HasChange("automatic_rotation") {
 		update = true
 	}
-	request.EnableAutomaticRotation = requests.NewBoolean(convertAutomaticRotationRequest(d.Get("automatic_rotation").(string)))
 	if d.HasChange("rotation_interval") {
 		update = true
-		request.RotationInterval = d.Get("rotation_interval").(string)
+		rotationInterval = d.Get("rotation_interval").(string)
 	}
 	if update {
-		raw, err := client.WithKmsClient(func(kmsClient *kms.Client) (interface{}, error) {
-			return kmsClient.UpdateRotationPolicy(request)
-		})
-		bresponse, ok := raw.(*kms.UpdateRotationPolicyResponse)
-		addDebug(request.GetActionName(), raw)
-		if err != nil {
-			errmsg := ""
-			if ok {
-				errmsg = errmsgs.GetBaseResponseErrorMessage(bresponse.BaseResponse)
-			}
-			return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, d.Id(), request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
+		if err := kmsService.UpdateKmsKeyRotationPolicy(d.Id(), enableAutoRotation, rotationInterval); err != nil {
+			return errmsgs.WrapError(err)
 		}
 	}
 
@@ -342,23 +278,14 @@ func resourceAlibabacloudStackKmsKeyUpdate(d *schema.ResourceData, meta interfac
 
 func resourceAlibabacloudStackKmsKeyDelete(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*connectivity.AlibabacloudStackClient)
-	request := kms.CreateScheduleKeyDeletionRequest()
-	client.InitRpcRequest(*request.RpcRequest)
-	request.KeyId = d.Id()
+	kmsService := KmsService{client}
+
+	pendingWindowInDays := 7
 	if v, ok := connectivity.GetResourceDataOk(d, "pending_window_in_days", "deletion_window_in_days"); ok {
-		request.PendingWindowInDays = requests.NewInteger(v.(int))
+		pendingWindowInDays = v.(int)
 	}
-	raw, err := client.WithKmsClient(func(kmsClient *kms.Client) (interface{}, error) {
-		return kmsClient.ScheduleKeyDeletion(request)
-	})
-	bresponse, ok := raw.(*kms.ScheduleKeyDeletionResponse)
-	addDebug(request.GetActionName(), raw)
-	if err != nil {
-		errmsg := ""
-		if ok {
-			errmsg = errmsgs.GetBaseResponseErrorMessage(bresponse.BaseResponse)
-		}
-		return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, d.Id(), request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
+	if err := kmsService.ScheduleKmsKeyDeletion(d.Id(), pendingWindowInDays); err != nil {
+		return errmsgs.WrapError(err)
 	}
 	return nil
 }

@@ -1091,6 +1091,37 @@ func (s *AscmService) CheckResourceInResourceGroup(resourceType, instanceId stri
 	return false, nil
 }
 
+// GetResourceSetNameByInstanceId queries ASCM CloudSearchResources to retrieve the resourceSetName
+// of a given resource instance. It returns an empty string when the resource is not found or the
+// field is absent.
+func (s *AscmService) GetResourceSetNameByInstanceId(resourceType, instanceId string) (string, error) {
+	request := map[string]interface{}{
+		"resourceTypes": []string{resourceType},
+		"regionIds":     []string{s.client.RegionId},
+		"instanceId":    instanceId,
+	}
+	response, err := s.client.DoTeaRequest("POST", "ascm", "2019-05-10", "CloudSearchResources", "/search/resources", nil, nil, request)
+	if err != nil {
+		return "", errmsgs.WrapError(err)
+	}
+	data, err := jsonpath.Get("$.data.resources", response)
+	if err != nil {
+		return "", nil
+	}
+	resources, ok := data.([]interface{})
+	if !ok || len(resources) == 0 {
+		return "", nil
+	}
+	resourceMap, ok := resources[0].(map[string]interface{})
+	if !ok {
+		return "", nil
+	}
+	if name, ok := resourceMap["resourceSetName"].(string); ok {
+		return name, nil
+	}
+	return "", nil
+}
+
 func (s *AscmService) ReBindResourceGroup(resourceType, instanceId string) error {
 	// in, err := s.CheckResourceInResourceGroup(resourceType, instanceId)
 	// if err != nil {

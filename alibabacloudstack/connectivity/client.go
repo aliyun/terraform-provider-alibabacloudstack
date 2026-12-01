@@ -97,6 +97,9 @@ type AlibabacloudStackClient struct {
 	polarDBconn                  *polardb.Client
 	cdnconn                      *cdn.Client
 	kmsconn                      *kms.Client
+	kmsPopGatewayChecked         bool
+	kmsUsePopGateway             bool
+	kmsPopGatewayMutex           sync.Mutex
 	bssopenapiconn               *bssopenapi.Client
 	rdsconn                      *rds.Client
 	ramconn                      *ram.Client
@@ -496,6 +499,44 @@ func (client *AlibabacloudStackClient) WithKmsClient(do func(*kms.Client) (inter
 		client.kmsconn = tmpKmsConn
 	}
 	return do(client.kmsconn)
+}
+
+func (client *AlibabacloudStackClient) CheckKmsPopGateway() bool {
+	request := map[string]interface{}{
+		"PageSize":   1,
+		"PageNumber": 1,
+	}
+	log.Printf("[DEBUG] CheckKmsPopGateway: probing POP gateway availability via DoTeaRequest ListKeys")
+	_, err := client.DoTeaRequest("POST", "Kms", "2016-01-20", "ListKeys", "", nil, nil, request)
+	if err != nil {
+		log.Printf("[DEBUG] CheckKmsPopGateway: DoTeaRequest ListKeys failed with error: %v", err)
+		if errmsgs.IsExpectedErrors(err, "InvalidAction.NotFound", "NotSupportApi") ||
+			errmsgs.IsHostNotFound(err) ||
+			strings.Contains(err.Error(), "missing the product") {
+			log.Printf("[DEBUG] CheckKmsPopGateway: POP gateway not available (expected error), falling back to legacy path")
+			return false
+		}
+		// For other errors (auth failure, param invalid, etc.), conservatively
+		// assume POP gateway is not available and let the legacy path handle it.
+		log.Printf("[DEBUG] CheckKmsPopGateway: POP gateway not available (unexpected error), falling back to legacy path")
+		return false
+	}
+	log.Printf("[DEBUG] CheckKmsPopGateway: POP gateway is available")
+	return true
+}
+
+func (client *AlibabacloudStackClient) ShouldUseKmsPopGateway() bool {
+	client.kmsPopGatewayMutex.Lock()
+	defer client.kmsPopGatewayMutex.Unlock()
+	if !client.kmsPopGatewayChecked {
+		log.Printf("[DEBUG] ShouldUseKmsPopGateway: POP gateway not checked yet, running probe")
+		client.kmsUsePopGateway = client.CheckKmsPopGateway()
+		client.kmsPopGatewayChecked = true
+		log.Printf("[DEBUG] ShouldUseKmsPopGateway: probe result cached, usePopGateway=%v", client.kmsUsePopGateway)
+	} else {
+		log.Printf("[DEBUG] ShouldUseKmsPopGateway: using cached probe result, usePopGateway=%v", client.kmsUsePopGateway)
+	}
+	return client.kmsUsePopGateway
 }
 
 func (client *AlibabacloudStackClient) GetCallerInfo() (map[string]interface{}, error) {

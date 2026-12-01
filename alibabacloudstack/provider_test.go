@@ -18,7 +18,6 @@ import (
 	"github.com/PaesslerAG/jsonpath"
 
 	"github.com/aliyun/alibaba-cloud-sdk-go/services/ecs"
-	"github.com/aliyun/alibaba-cloud-sdk-go/services/kms"
 	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss"
 
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
@@ -515,23 +514,17 @@ func testAccPreCheckWithMultiAZ(t *testing.T) {
 }
 
 func testAccPreCheckKmsServer(t *testing.T) {
-	req := ecs.CreateDescribeZonesRequest()
 	rawClient, err := sharedClientForRegion(os.Getenv("ALIBABACLOUDSTACK_REGION"))
 	if err != nil {
 		t.Skipf("Skipping the test case with err: %s", err)
 		t.Skipped()
 	}
 	client := rawClient.(*connectivity.AlibabacloudStackClient)
-	client.InitRpcRequest(*req.RpcRequest)
-	request := kms.CreateListKeysRequest()
-	client.InitRpcRequest(*request.RpcRequest)
-	_, err = client.WithKmsClient(func(kmsClient *kms.Client) (interface{}, error) {
-		return kmsClient.ListKeys(request)
-	})
+	kmsService := KmsService{client}
+	_, err = kmsService.ListKmsKeys(1, 1)
 	if err != nil {
 		t.Skipf("Skipping the test case with Kms Server err: %s", err)
 	}
-
 }
 
 func testAccPreCheckWithEnvVariable(t *testing.T, envVariableName string) {
@@ -597,7 +590,7 @@ func testAccPreCheckElasticsearchInstanceExists(t *testing.T) {
 		t.Skipf("Skipping test: failed to initialize client: %s", err)
 	}
 	client := rawClient.(*connectivity.AlibabacloudStackClient)
-	
+
 	if instanceId == "" {
 		request := map[string]interface{}{
 			"Size": 50,
@@ -618,7 +611,7 @@ func testAccPreCheckElasticsearchInstanceExists(t *testing.T) {
 		if !ok || len(results) == 0 {
 			t.Skipf("Skipping test: no Elasticsearch instances found in the environment")
 		}
-		
+
 		for _, result := range results {
 			instance, ok := result.(map[string]interface{})
 			if !ok {
@@ -632,13 +625,13 @@ func testAccPreCheckElasticsearchInstanceExists(t *testing.T) {
 				}
 			}
 		}
-		
+
 		if instanceId == "" {
 			t.Skipf("Skipping test: no active Elasticsearch instances found in the environment")
 		}
 		os.Setenv("ALIBABACLOUDSTACK_TEST_EXISTED_ES_ID", instanceId)
 	}
-	
+
 	elasticsearchService := &ElasticsearchService{client}
 	object, err := elasticsearchService.DescribeElasticsearchInstance(instanceId)
 	if err != nil {

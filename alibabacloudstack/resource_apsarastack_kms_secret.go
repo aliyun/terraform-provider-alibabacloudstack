@@ -2,9 +2,7 @@ package alibabacloudstack
 
 import (
 	"encoding/json"
-	"fmt"
 
-	"github.com/aliyun/alibaba-cloud-sdk-go/services/kms"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/errmsgs"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -38,9 +36,9 @@ func resourceAlibabacloudStackKmsSecret() *schema.Resource {
 				Computed: true,
 			},
 			"recovery_window_in_days": {
-				Type:         schema.TypeInt,
-				Optional:     true,
-				Default:      30,
+				Type:     schema.TypeInt,
+				Optional: true,
+				Default:  30,
 				DiffSuppressFunc: func(k, old, new string, d *schema.ResourceData) bool {
 					return d.Get("force_delete_without_recovery").(bool)
 				},
@@ -82,21 +80,20 @@ func resourceAlibabacloudStackKmsSecret() *schema.Resource {
 
 func resourceAlibabacloudStackKmsSecretCreate(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*connectivity.AlibabacloudStackClient)
+	kmsService := KmsService{client}
 
-	request := kms.CreateCreateSecretRequest()
-	client.InitRpcRequest(*request.RpcRequest)
-
+	request := make(map[string]interface{})
 	if v, ok := d.GetOk("description"); ok {
-		request.Description = v.(string)
+		request["Description"] = v.(string)
 	}
 	if v, ok := d.GetOk("encryption_key_id"); ok {
-		request.EncryptionKeyId = v.(string)
+		request["EncryptionKeyId"] = v.(string)
 	}
-	request.SecretData = d.Get("secret_data").(string)
+	request["SecretData"] = d.Get("secret_data").(string)
 	if v, ok := d.GetOk("secret_data_type"); ok {
-		request.SecretDataType = v.(string)
+		request["SecretDataType"] = v.(string)
 	}
-	request.SecretName = d.Get("secret_name").(string)
+	request["SecretName"] = d.Get("secret_name").(string)
 	if v, ok := d.GetOk("tags"); ok {
 		addTags := make([]JsonTag, 0)
 		for key, value := range v.(map[string]interface{}) {
@@ -109,22 +106,14 @@ func resourceAlibabacloudStackKmsSecretCreate(d *schema.ResourceData, meta inter
 		if err != nil {
 			return errmsgs.WrapError(err)
 		}
-		request.Tags = string(tags)
+		request["Tags"] = string(tags)
 	}
-	request.VersionId = d.Get("version_id").(string)
-	raw, err := client.WithKmsClient(func(kmsClient *kms.Client) (interface{}, error) {
-		return kmsClient.CreateSecret(request)
-	})
+	request["VersionId"] = d.Get("version_id").(string)
+	secretName, err := kmsService.CreateKmsSecret(request)
 	if err != nil {
-		errmsg := ""
-		if response, ok := raw.(*kms.CreateSecretResponse); ok {
-			errmsg = errmsgs.GetBaseResponseErrorMessage(response.BaseResponse)
-		}
-		return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_kms_secret", request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
+		return errmsgs.WrapError(err)
 	}
-	addDebug(request.GetActionName(), raw)
-	response, _ := raw.(*kms.CreateSecretResponse)
-	d.SetId(response.SecretName)
+	d.SetId(secretName)
 
 	return nil
 }
@@ -175,55 +164,32 @@ func resourceAlibabacloudStackKmsSecretUpdate(d *schema.ResourceData, meta inter
 		}
 	}
 	if d.HasChange("description") {
-		request := kms.CreateUpdateSecretRequest()
-		client.InitRpcRequest(*request.RpcRequest)
-
-		request.SecretName = d.Id()
-		request.Description = d.Get("description").(string)
-		raw, err := client.WithKmsClient(func(kmsClient *kms.Client) (interface{}, error) {
-			return kmsClient.UpdateSecret(request)
-		})
-		addDebug(request.GetActionName(), raw)
-		if err != nil {
-			errmsg := ""
-			if response, ok := raw.(*kms.UpdateSecretResponse); ok {
-				errmsg = errmsgs.GetBaseResponseErrorMessage(response.BaseResponse)
-			}
-			return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, d.Id(), request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
+		if err := kmsService.UpdateKmsSecret(d.Id(), d.Get("description").(string)); err != nil {
+			return errmsgs.WrapError(err)
 		}
 	}
 	update := false
-	request := kms.CreatePutSecretValueRequest()
-	client.InitRpcRequest(*request.RpcRequest)
-
-	request.SecretName = d.Id()
+	putRequest := make(map[string]interface{})
+	putRequest["SecretName"] = d.Id()
 	if d.HasChange("secret_data") {
 		update = true
 	}
-	request.SecretData = d.Get("secret_data").(string)
+	putRequest["SecretData"] = d.Get("secret_data").(string)
 	if d.HasChange("version_id") {
 		update = true
 	}
-	request.VersionId = d.Get("version_id").(string)
+	putRequest["VersionId"] = d.Get("version_id").(string)
 	if d.HasChange("secret_data_type") {
 		update = true
-		request.SecretDataType = d.Get("secret_data_type").(string)
+		putRequest["SecretDataType"] = d.Get("secret_data_type").(string)
 	}
 	if d.HasChange("version_stages") {
 		update = true
-		request.VersionStages = convertListToJsonString(d.Get("version_stages").(*schema.Set).List())
+		putRequest["VersionStages"] = convertListToJsonString(d.Get("version_stages").(*schema.Set).List())
 	}
 	if update {
-		raw, err := client.WithKmsClient(func(kmsClient *kms.Client) (interface{}, error) {
-			return kmsClient.PutSecretValue(request)
-		})
-		addDebug(request.GetActionName(), raw)
-		if err != nil {
-			errmsg := ""
-			if response, ok := raw.(*kms.PutSecretValueResponse); ok {
-				errmsg = errmsgs.GetBaseResponseErrorMessage(response.BaseResponse)
-			}
-			return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, d.Id(), request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
+		if err := kmsService.PutKmsSecretValue(putRequest); err != nil {
+			return errmsgs.WrapError(err)
 		}
 	}
 	d.Partial(false)
@@ -232,29 +198,18 @@ func resourceAlibabacloudStackKmsSecretUpdate(d *schema.ResourceData, meta inter
 
 func resourceAlibabacloudStackKmsSecretDelete(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*connectivity.AlibabacloudStackClient)
-	request := kms.CreateDeleteSecretRequest()
-	client.InitRpcRequest(*request.RpcRequest)
+	kmsService := KmsService{client}
 
-	request.SecretName = d.Id()
+	forceDelete := false
+	recoveryWindow := 30
 	if v, ok := d.GetOkExists("force_delete_without_recovery"); ok {
-		request.ForceDeleteWithoutRecovery = fmt.Sprintf("%v", v.(bool))
+		forceDelete = v.(bool)
 	}
 	if v, ok := d.GetOk("recovery_window_in_days"); ok {
-		request.RecoveryWindowInDays = fmt.Sprintf("%v", v.(int))
+		recoveryWindow = v.(int)
 	}
-	raw, err := client.WithKmsClient(func(kmsClient *kms.Client) (interface{}, error) {
-		return kmsClient.DeleteSecret(request)
-	})
-	addDebug(request.GetActionName(), raw)
-	if err != nil {
-		if errmsgs.IsExpectedErrors(err, "Forbidden.errmsgs.ResourceNotfound") {
-			return nil
-		}
-		errmsg := ""
-		if response, ok := raw.(*kms.DeleteSecretResponse); ok {
-			errmsg = errmsgs.GetBaseResponseErrorMessage(response.BaseResponse)
-		}
-		return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, d.Id(), request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
+	if err := kmsService.DeleteKmsSecret(d.Id(), forceDelete, recoveryWindow); err != nil {
+		return errmsgs.WrapError(err)
 	}
 	return nil
 }

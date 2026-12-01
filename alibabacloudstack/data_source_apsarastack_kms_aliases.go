@@ -3,7 +3,6 @@ package alibabacloudstack
 import (
 	"regexp"
 
-	"github.com/aliyun/alibaba-cloud-sdk-go/sdk/requests"
 	"github.com/aliyun/alibaba-cloud-sdk-go/services/kms"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/errmsgs"
@@ -63,12 +62,8 @@ func dataSourceAlibabacloudStackKmsAliases() *schema.Resource {
 
 func dataSourceApsarStackKmsAliasesRead(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*connectivity.AlibabacloudStackClient)
+	kmsService := KmsService{client}
 
-	request := kms.CreateListAliasesRequest()
-	client.InitRpcRequest(*request.RpcRequest)
-
-	request.PageSize = requests.NewInteger(PageSizeLarge)
-	request.PageNumber = requests.NewInteger(1)
 	var objects []kms.Alias
 	var nameRegex *regexp.Regexp
 	if v, ok := d.GetOk("name_regex"); ok {
@@ -79,20 +74,13 @@ func dataSourceApsarStackKmsAliasesRead(d *schema.ResourceData, meta interface{}
 		nameRegex = r
 	}
 	idsMap := getIdsStringFilter(d)
-	for {
-		raw, err := client.WithKmsClient(func(kmsClient *kms.Client) (interface{}, error) {
-			return kmsClient.ListAliases(request)
-		})
-		response, ok := raw.(*kms.ListAliasesResponse)
-		if err != nil {
-			errmsg := ""
-			if ok {
-				errmsg = errmsgs.GetBaseResponseErrorMessage(response.BaseResponse)
-			}
-			return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_kms_aliases", request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
-		}
-		addDebug(request.GetActionName(), raw)
 
+	pageNumber := 1
+	for {
+		response, err := kmsService.ListKmsAliases(PageSizeLarge, pageNumber)
+		if err != nil {
+			return errmsgs.WrapError(err)
+		}
 		for _, item := range response.Aliases.Alias {
 			if nameRegex != nil {
 				if !nameRegex.MatchString(item.AliasName) {
@@ -109,12 +97,7 @@ func dataSourceApsarStackKmsAliasesRead(d *schema.ResourceData, meta interface{}
 		if len(response.Aliases.Alias) < PageSizeLarge {
 			break
 		}
-
-		page, err := getNextpageNumber(request.PageNumber)
-		if err != nil {
-			return errmsgs.WrapError(err)
-		}
-		request.PageNumber = page
+		pageNumber++
 	}
 	ids := make([]string, len(objects))
 	names := make([]string, len(objects))

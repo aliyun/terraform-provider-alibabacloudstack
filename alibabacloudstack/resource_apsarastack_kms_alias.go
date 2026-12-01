@@ -1,7 +1,6 @@
 package alibabacloudstack
 
 import (
-	"github.com/aliyun/alibaba-cloud-sdk-go/services/kms"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/errmsgs"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -28,25 +27,14 @@ func resourceAlibabacloudStackKmsAlias() *schema.Resource {
 
 func resourceAlibabacloudStackKmsAliasCreate(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*connectivity.AlibabacloudStackClient)
+	kmsService := KmsService{client}
 
-	request := kms.CreateCreateAliasRequest()
-	client.InitRpcRequest(*request.RpcRequest)
-
-	request.AliasName = d.Get("alias_name").(string)
-	request.KeyId = d.Get("key_id").(string)
-	raw, err := client.WithKmsClient(func(kmsClient *kms.Client) (interface{}, error) {
-		return kmsClient.CreateAlias(request)
-	})
-	response, ok := raw.(*kms.CreateAliasResponse)
-	addDebug(request.GetActionName(), raw)
-	if err != nil {
-		errmsg := ""
-		if ok {
-			errmsg = errmsgs.GetBaseResponseErrorMessage(response.BaseResponse)
-		}
-		return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_kms_alias", request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
+	aliasName := d.Get("alias_name").(string)
+	keyId := d.Get("key_id").(string)
+	if err := kmsService.CreateKmsAlias(aliasName, keyId); err != nil {
+		return errmsgs.WrapError(err)
 	}
-	d.SetId(request.AliasName)
+	d.SetId(aliasName)
 
 	return nil
 }
@@ -70,23 +58,10 @@ func resourceAlibabacloudStackKmsAliasRead(d *schema.ResourceData, meta interfac
 
 func resourceAlibabacloudStackKmsAliasUpdate(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*connectivity.AlibabacloudStackClient)
+	kmsService := KmsService{client}
 	if d.HasChange("key_id") {
-		request := kms.CreateUpdateAliasRequest()
-		client.InitRpcRequest(*request.RpcRequest)
-
-		request.AliasName = d.Id()
-		request.KeyId = d.Get("key_id").(string)
-		raw, err := client.WithKmsClient(func(kmsClient *kms.Client) (interface{}, error) {
-			return kmsClient.UpdateAlias(request)
-		})
-		response, ok := raw.(*kms.UpdateAliasResponse)
-		addDebug(request.GetActionName(), raw)
-		if err != nil {
-			errmsg := ""
-			if ok {
-				errmsg = errmsgs.GetBaseResponseErrorMessage(response.BaseResponse)
-			}
-			return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, d.Id(), request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
+		if err := kmsService.UpdateKmsAlias(d.Id(), d.Get("key_id").(string)); err != nil {
+			return errmsgs.WrapError(err)
 		}
 	}
 	return nil
@@ -94,21 +69,10 @@ func resourceAlibabacloudStackKmsAliasUpdate(d *schema.ResourceData, meta interf
 
 func resourceAlibabacloudStackKmsAliasDelete(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*connectivity.AlibabacloudStackClient)
-	request := kms.CreateDeleteAliasRequest()
-	client.InitRpcRequest(*request.RpcRequest)
+	kmsService := KmsService{client}
 
-	request.AliasName = d.Id()
-	raw, err := client.WithKmsClient(func(kmsClient *kms.Client) (interface{}, error) {
-		return kmsClient.DeleteAlias(request)
-	})
-	response, ok := raw.(*kms.DeleteAliasResponse)
-	addDebug(request.GetActionName(), raw)
-	if err != nil {
-		errmsg := ""
-		if ok {
-			errmsg = errmsgs.GetBaseResponseErrorMessage(response.BaseResponse)
-		}
-		return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, d.Id(), request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
+	if err := kmsService.DeleteKmsAlias(d.Id()); err != nil {
+		return errmsgs.WrapError(err)
 	}
 	return nil
 }
