@@ -1405,6 +1405,63 @@ func (s *KmsService) ListKmsAliases(pageSize, pageNumber int) (*kms.ListAliasesR
 	return response, nil
 }
 
+// ListKmsAliasesByKeyId returns the alias names currently bound to keyId.
+//
+// DescribeKmsAlias borrows DescribeKey, which on the POP gateway answers 503 rather than
+// NotFound once the alias has been deleted, so callers that only need to know whether an
+// alias is still bound use this listing instead.
+func (s *KmsService) ListKmsAliasesByKeyId(keyId string) ([]string, error) {
+	var names []string
+	collect := func(from map[string]interface{}) {
+		aliasesMap := getMap(from, "Aliases")
+		if aliasesMap == nil {
+			return
+		}
+		for _, a := range getSlice(aliasesMap, "Alias") {
+			if aliasMap, ok := a.(map[string]interface{}); ok {
+				names = append(names, getStringFromMap(aliasMap, "AliasName"))
+			}
+		}
+	}
+
+	if s.client.ShouldUseKmsPopGateway() {
+		log.Printf("[DEBUG] KmsService.ListKmsAliasesByKeyId: using POP gateway path")
+		request := map[string]interface{}{
+			"KeyId":      keyId,
+			"PageSize":   PageSizeLarge,
+			"PageNumber": 1,
+		}
+		response, err := s.client.DoTeaRequest("POST", "Kms", "2016-01-20", "ListAliasesByKeyId", "", nil, nil, request)
+		if err != nil {
+			return nil, errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, keyId, "ListAliasesByKeyId", errmsgs.AlibabacloudStackSdkGoERROR, "")
+		}
+		collect(response)
+		return names, nil
+	}
+
+	log.Printf("[DEBUG] KmsService.ListKmsAliasesByKeyId: using legacy path (data gateway, removed in 3.21.0)")
+	request := kms.CreateListAliasesByKeyIdRequest()
+	s.client.InitRpcRequest(*request.RpcRequest)
+	request.KeyId = keyId
+	request.PageSize = requests.NewInteger(PageSizeLarge)
+	request.PageNumber = requests.NewInteger(1)
+	raw, err := s.client.WithKmsClient(func(kmsClient *kms.Client) (interface{}, error) {
+		return kmsClient.ListAliasesByKeyId(request)
+	})
+	bresponse, ok := raw.(*kms.ListAliasesByKeyIdResponse)
+	if err != nil {
+		errmsg := ""
+		if ok {
+			errmsg = errmsgs.GetBaseResponseErrorMessage(bresponse.BaseResponse)
+		}
+		return nil, errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, keyId, request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
+	}
+	for _, alias := range bresponse.Aliases.Alias {
+		names = append(names, alias.AliasName)
+	}
+	return names, nil
+}
+
 func (s *KmsService) ListKmsSecrets(pageSize, pageNumber int, fetchTags string) (*kms.ListSecretsResponse, error) {
 	if s.client.ShouldUseKmsPopGateway() {
 		log.Printf("[DEBUG] KmsService.ListKmsSecrets: using POP gateway path")

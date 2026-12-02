@@ -6,8 +6,39 @@ import (
 
 	"github.com/aliyun/alibaba-cloud-sdk-go/services/kms"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
+	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/errmsgs"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )
+
+// testAccCheckKmsAliasDestroy confirms the alias is unbound by listing the aliases of its
+// key. The generic destroy check calls DescribeKmsAlias, which borrows DescribeKey, and the
+// POP gateway answers that with 503 instead of NotFound once the alias is gone.
+func testAccCheckKmsAliasDestroy(provider *schema.Provider) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		kmsService := &KmsService{provider.Meta().(*connectivity.AlibabacloudStackClient)}
+		for _, rs := range s.RootModule().Resources {
+			if rs.Type != "alibabacloudstack_kms_alias" {
+				continue
+			}
+			keyId := rs.Primary.Attributes["key_id"]
+			if keyId == "" {
+				continue
+			}
+			aliases, err := kmsService.ListKmsAliasesByKeyId(keyId)
+			if err != nil {
+				return errmsgs.WrapError(err)
+			}
+			for _, alias := range aliases {
+				if alias == rs.Primary.ID {
+					return fmt.Errorf("kms alias %s is still bound to key %s", rs.Primary.ID, keyId)
+				}
+			}
+		}
+		return nil
+	}
+}
 
 func TestAccAlibabacloudStackKmsAlias_basic(t *testing.T) {
 	testKmsAliasCase(t, false)
@@ -53,7 +84,7 @@ func testKmsAliasCase(t *testing.T, dataGateway bool) {
 		},
 		IDRefreshName:     resourceId,
 		ProviderFactories: kmsProviderFactories(provider),
-		CheckDestroy:      rac.checkResourceDestroy(),
+		CheckDestroy:      testAccCheckKmsAliasDestroy(provider),
 		Steps: []resource.TestStep{
 			{
 				Config: testAccConfig(map[string]interface{}{
