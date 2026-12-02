@@ -139,10 +139,15 @@ const DefaultClientRetryCountSmall = 5
 
 // Probe bounds for the KMS POP gateway check below. Both die with the data gateway
 // fallback: remove in 3.21.0.
+//
+// The two timeouts are deliberately asymmetric. On 210E a cold KMS POP gateway answers
+// ListKeys in about 6s (KmsInit), so a short read timeout makes a deployed gateway look
+// absent and pins the process onto the data gateway; connect stays short so nodes with no
+// kms-pop at all still fail fast.
 const (
 	kmsPopProbeConnectTimeout = 3000
-	kmsPopProbeReadTimeout    = 5000
-	kmsPopProbeAttempts       = 3
+	kmsPopProbeReadTimeout    = 30000
+	kmsPopProbeAttempts       = 2
 	kmsPopProbeRetryGap       = time.Second
 )
 
