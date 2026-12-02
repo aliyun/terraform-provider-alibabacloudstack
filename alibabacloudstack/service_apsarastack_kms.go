@@ -29,6 +29,28 @@ type KmsService struct {
 	client *connectivity.AlibabacloudStackClient
 }
 
+// kmsPopApiVersion is the POP API version the KMS registrations below belong to; together
+// with product "Kms" and the action name it forms the API triple a case checks.
+const kmsPopApiVersion = "2016-01-20"
+
+// kmsPopRegisteredApis lists the KMS actions the POP gateway actually serves today. Nodes
+// such as ECE-H-210E register key management only, so anything absent here keeps using the
+// data gateway instead of burning a round trip on InvalidAction.NotFound. Encryption and
+// Secret actions are intentionally missing.
+var kmsPopRegisteredApis = map[string]bool{
+	"CancelKeyDeletion": true, "CreateAlias": true, "CreateKey": true, "CreateKeyVersion": true,
+	"DeleteAlias": true, "DeleteKeyMaterial": true, "DescribeKey": true, "DescribeKeyVersion": true,
+	"DescribeRegions": true, "DescribeService": true, "EnableKey": true, "GetParametersForImport": true,
+	"GetPublicKey": true, "ImportKeyMaterial": true, "ListAliases": true, "ListAliasesByKeyId": true,
+	"ListKeyVersions": true, "ListKeys": true, "ListResourceTags": true, "ListTags": true,
+	"ReplicateKey": true, "ScheduleKeyDeletion": true, "SetDeletionProtection": true,
+	"TagResource": true, "UntagResource": true, "UpdateAlias": true,
+	"UpdateKeyDescription": true, "UpdatePrimaryRegion": true, "UpdateRotationPolicy": true,
+}
+
+// kmsPopSupportsApi reports whether action may be sent to the POP gateway.
+func kmsPopSupportsApi(action string) bool { return kmsPopRegisteredApis[action] }
+
 // ---------------------------------------------------------------------------
 // POP response conversion helpers
 // ---------------------------------------------------------------------------
@@ -348,18 +370,17 @@ func (s *KmsService) DescribeKmsKeyForList(id string) (kms.KeyMetadata, error) {
 	return s.describeKmsKeyRaw(id)
 }
 
-const kmsPopDescribeConcurrency = 10
+const kmsDescribeConcurrency = 10
 
 // DescribeKmsKeysForList fetches details for many keys, preserving the input order, and
 // aborts on the first failure.
 //
-// POP is parallelised because one DescribeKey through it takes about 6s, so a serial loop
-// over a few dozen keys turns a single data source read into tens of minutes. The data
-// gateway stays serial.
+// Both gateways fan out under a bounded worker pool: a serial loop over a few dozen keys
+// costs minutes per refresh, and one POP DescribeKey alone takes about 6s.
 // remove in 3.21.0 when all nodes have KMS POP gateway deployed and legacy path is removed.
 func (s *KmsService) DescribeKmsKeysForList(ids []string) ([]kms.KeyMetadata, error) {
 	objects := make([]kms.KeyMetadata, len(ids))
-	if !s.client.ShouldUseKmsPopGateway() || len(ids) <= kmsPopDescribeConcurrency {
+	if len(ids) <= kmsDescribeConcurrency {
 		for i, id := range ids {
 			object, err := s.DescribeKmsKeyForList(id)
 			if err != nil {
@@ -373,7 +394,7 @@ func (s *KmsService) DescribeKmsKeysForList(ids []string) ([]kms.KeyMetadata, er
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	var firstErr error
-	sem := make(chan struct{}, kmsPopDescribeConcurrency)
+	sem := make(chan struct{}, kmsDescribeConcurrency)
 	for i, id := range ids {
 		wg.Add(1)
 		go func(i int, id string) {
@@ -407,7 +428,7 @@ func (s *KmsService) DescribeKmsKeysForList(ids []string) ([]kms.KeyMetadata, er
 }
 
 func (s *KmsService) Decrypt(ciphertextBlob string, encryptionContext map[string]interface{}) (*kms.DecryptResponse, error) {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("Decrypt") {
 		log.Printf("[DEBUG] KmsService.Decrypt: using POP gateway path")
 		context, err := json.Marshal(encryptionContext)
 		if err != nil {
@@ -460,7 +481,7 @@ func (s *KmsService) Decrypt2(ciphertextBlob string, encryptionContext map[strin
 		return plaintext, errmsgs.WrapError(err)
 	}
 
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("Decrypt") {
 		log.Printf("[DEBUG] KmsService.Decrypt2: using POP gateway path")
 		request := map[string]interface{}{
 			"CiphertextBlob":    ciphertextBlob,
@@ -1267,7 +1288,7 @@ func (s *KmsService) DeleteKmsSecret(secretName string, forceDelete bool, recove
 }
 
 func (s *KmsService) EncryptKms(plaintext, keyId string, encryptionContext map[string]interface{}) (string, error) {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("Encrypt") {
 		log.Printf("[DEBUG] KmsService.EncryptKms: using POP gateway path")
 		request := map[string]interface{}{
 			"Plaintext": plaintext,

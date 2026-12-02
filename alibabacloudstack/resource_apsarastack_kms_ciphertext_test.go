@@ -41,6 +41,7 @@ func testKmsCiphertextCase(t *testing.T, dataGateway bool) {
 				testAccPreCheckKmsDataGateway(t)
 			} else {
 				testAccPreCheckKmsServer(t)
+				testAccPreCheckKmsPopApis(t, "Encrypt", "Decrypt")
 			}
 		},
 		IDRefreshName:     resourceId,

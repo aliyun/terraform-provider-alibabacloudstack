@@ -29,18 +29,24 @@ func testKmsKeysDataSourceCase(t *testing.T, dataGateway bool) {
 	descriptionRegexConf := dataSourceTestAccConfig{
 		existConfig: testAccConfig(map[string]interface{}{
 			"description_regex": "^${alibabacloudstack_kms_key.default.description}",
+			"status":            string(EnabledStatus),
+			"ids":               []string{"${alibabacloudstack_kms_key.default.id}"},
 		}),
 		fakeConfig: testAccConfig(map[string]interface{}{
 			"description_regex": "^${alibabacloudstack_kms_key.default.description}-fake",
+			"status":            string(EnabledStatus),
+			"ids":               []string{"${alibabacloudstack_kms_key.default.id}"},
 		}),
 	}
 
 	idsConf := dataSourceTestAccConfig{
 		existConfig: testAccConfig(map[string]interface{}{
-			"ids": []string{"${alibabacloudstack_kms_key.default.id}"},
+			"ids":    []string{"${alibabacloudstack_kms_key.default.id}"},
+			"status": string(EnabledStatus),
 		}),
 		fakeConfig: testAccConfig(map[string]interface{}{
-			"ids": []string{"${alibabacloudstack_kms_key.default.id}-fake"},
+			"ids":    []string{"${alibabacloudstack_kms_key.default.id}-fake"},
+			"status": string(EnabledStatus),
 		}),
 	}
 
@@ -48,10 +54,12 @@ func testKmsKeysDataSourceCase(t *testing.T, dataGateway bool) {
 		existConfig: testAccConfig(map[string]interface{}{
 			"description_regex": "^${alibabacloudstack_kms_key.default.description}",
 			"ids":               []string{"${alibabacloudstack_kms_key.default.id}"},
+			"status":            string(EnabledStatus),
 		}),
 		fakeConfig: testAccConfig(map[string]interface{}{
 			"description_regex": "^${alibabacloudstack_kms_key.default.description}-fake",
 			"ids":               []string{"${alibabacloudstack_kms_key.default.id}"},
+			"status":            string(EnabledStatus),
 		}),
 	}
 

@@ -555,6 +555,18 @@ func kmsProviderFactories(provider *schema.Provider) map[string]func() (*schema.
 	}
 }
 
+// testAccPreCheckKmsPopApis skips a POP path case whose API triple (product "Kms", version
+// kmsPopApiVersion, name action) is not registered on this node, so the case states the
+// reason instead of failing on InvalidAction.NotFound.
+func testAccPreCheckKmsPopApis(t *testing.T, actions ...string) {
+	t.Helper()
+	for _, action := range actions {
+		if !kmsPopSupportsApi(action) {
+			t.Skipf("skipping: KMS POP gateway does not register the API triple (Kms, %s, %s) on this node", kmsPopApiVersion, action)
+		}
+	}
+}
+
 // testAccPreCheckKmsDataGateway skips nodes that have no KMS data gateway reachable, so
 // the data gateway cases never fail on an environment that only serves POP.
 // remove in 3.21.0 when all nodes have KMS POP gateway deployed and legacy path is removed.
