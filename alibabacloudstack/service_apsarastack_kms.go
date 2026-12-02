@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"strconv"
+	"sync"
 
 	"github.com/PaesslerAG/jsonpath"
 	"github.com/aliyun/alibaba-cloud-sdk-go/sdk/requests"
@@ -345,6 +346,64 @@ func (s *KmsService) DescribeKmsKey(id string) (kms.KeyMetadata, error) {
 // filter by status="PendingDeletion", matching the pre-POP behaviour.
 func (s *KmsService) DescribeKmsKeyForList(id string) (kms.KeyMetadata, error) {
 	return s.describeKmsKeyRaw(id)
+}
+
+const kmsPopDescribeConcurrency = 10
+
+// DescribeKmsKeysForList fetches details for many keys, preserving the input order, and
+// aborts on the first failure.
+//
+// POP is parallelised because one DescribeKey through it takes about 6s, so a serial loop
+// over a few dozen keys turns a single data source read into tens of minutes. The data
+// gateway stays serial.
+// remove in 3.21.0 when all nodes have KMS POP gateway deployed and legacy path is removed.
+func (s *KmsService) DescribeKmsKeysForList(ids []string) ([]kms.KeyMetadata, error) {
+	objects := make([]kms.KeyMetadata, len(ids))
+	if !s.client.ShouldUseKmsPopGateway() || len(ids) <= kmsPopDescribeConcurrency {
+		for i, id := range ids {
+			object, err := s.DescribeKmsKeyForList(id)
+			if err != nil {
+				return nil, err
+			}
+			objects[i] = object
+		}
+		return objects, nil
+	}
+
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var firstErr error
+	sem := make(chan struct{}, kmsPopDescribeConcurrency)
+	for i, id := range ids {
+		wg.Add(1)
+		go func(i int, id string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+
+			mu.Lock()
+			failed := firstErr != nil
+			mu.Unlock()
+			if failed {
+				return
+			}
+			object, err := s.DescribeKmsKeyForList(id)
+			if err != nil {
+				mu.Lock()
+				if firstErr == nil {
+					firstErr = err
+				}
+				mu.Unlock()
+				return
+			}
+			objects[i] = object
+		}(i, id)
+	}
+	wg.Wait()
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	return objects, nil
 }
 
 func (s *KmsService) Decrypt(ciphertextBlob string, encryptionContext map[string]interface{}) (*kms.DecryptResponse, error) {

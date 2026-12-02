@@ -128,11 +128,11 @@ func dataSourceAlibabacloudStackKmsKeysRead(d *schema.ResourceData, meta interfa
 		r = regexp.MustCompile(descriptionRegex.(string))
 	}
 	status, statusOk := d.GetOk("status")
-	for _, k := range keyIds {
-		keyMetadata, err := kmsService.DescribeKmsKeyForList(k)
-		if err != nil {
-			return errmsgs.WrapError(err)
-		}
+	keyMetadatas, err := kmsService.DescribeKmsKeysForList(keyIds)
+	if err != nil {
+		return errmsgs.WrapError(err)
+	}
+	for _, keyMetadata := range keyMetadatas {
 		if r != nil && !r.MatchString(keyMetadata.Description) {
 			continue
 		}
