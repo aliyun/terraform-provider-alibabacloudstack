@@ -1257,7 +1257,6 @@ func providerConfigure(d *schema.ResourceData) (interface{}, error) {
 	token := getProviderConfig(d.Get("security_token").(string), "sts_token")
 	config.SecurityToken = strings.TrimSpace(token)
 	config.RamRoleArn = getProviderConfig(d.Get("role_arn").(string), "ram_role_arn")
-	log.Printf("$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$led!!! %s", config.RamRoleArn)
 	config.RamRoleSessionName = getProviderConfig("", "ram_session_name")
 	if config.RamRoleSessionName == "" {
 		config.RamRoleSessionName = "terraform"
@@ -1268,13 +1267,11 @@ func providerConfigure(d *schema.ResourceData) (interface{}, error) {
 	}
 
 	assumeRoleList := d.Get("assume_role").(*schema.Set).List()
-	log.Printf("$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$led!!! %s", assumeRoleList)
 	if len(assumeRoleList) == 1 {
 		assumeRole := assumeRoleList[0].(map[string]interface{})
 		if assumeRole["role_arn"].(string) != "" {
 			config.RamRoleArn = assumeRole["role_arn"].(string)
 		}
-		log.Printf("$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$led!!! %s", config.RamRoleArn)
 		if assumeRole["session_name"].(string) != "" {
 			config.RamRoleSessionName = assumeRole["session_name"].(string)
 		}

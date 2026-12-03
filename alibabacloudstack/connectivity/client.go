@@ -1311,7 +1311,12 @@ func (client *AlibabacloudStackClient) DoTeaRequest(method, popcode, version, ap
 				}, query))
 				r, e := conn.DoRequestWithAction(&apiname, &version, &protocol, &method, &authType, &pathpattern, roa_query, reqHeaders, body, &runtime)
 				if e != nil {
-					return r, e
+					// Parse SDKError.Data into response map for detailed error reporting
+					var parsedResponse map[string]interface{}
+					if sdkErr, ok := e.(*tea.SDKError); ok && sdkErr.Data != nil && *sdkErr.Data != "" {
+						_ = json.Unmarshal([]byte(*sdkErr.Data), &parsedResponse)
+					}
+					return parsedResponse, e
 				} else {
 					// Handle both map and slice responses
 					bodyData, ok := r["body"].(map[string]interface{})
@@ -1338,7 +1343,15 @@ func (client *AlibabacloudStackClient) DoTeaRequest(method, popcode, version, ap
 					return nil, err
 				}
 				conn.Headers = reqHeaders
-				return conn.DoRequest(&apiname, &protocol, &method, &version, &authType, query, body, &runtime)
+				rpcResponse, rpcErr := conn.DoRequest(&apiname, &protocol, &method, &version, &authType, query, body, &runtime)
+				if rpcErr != nil {
+					var parsedResponse map[string]interface{}
+					if sdkErr, ok := rpcErr.(*tea.SDKError); ok && sdkErr.Data != nil && *sdkErr.Data != "" {
+						_ = json.Unmarshal([]byte(*sdkErr.Data), &parsedResponse)
+					}
+					return parsedResponse, rpcErr
+				}
+				return rpcResponse, nil
 			}()
 		}
 
