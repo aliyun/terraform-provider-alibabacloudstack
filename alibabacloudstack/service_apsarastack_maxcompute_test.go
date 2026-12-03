@@ -9,10 +9,31 @@ import (
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/errmsgs"
 )
 
+func checkAsapiResponseError(response map[string]interface{}) error {
+	if v, ok := response["success"]; ok {
+		if fmt.Sprintf("%v", v) == "false" {
+			var errmsg string
+			if em, ok := response["asapiErrorMessage"]; ok {
+				errmsg = fmt.Sprint(em)
+			} else if em, ok := response["errorMessage"]; ok {
+				errmsg = fmt.Sprint(em)
+			} else if em, ok := response["message"]; ok {
+				errmsg = fmt.Sprint(em)
+			}
+			if errmsg == "" {
+				errmsg = "ASAPI business error"
+			}
+			return errmsgs.Error(errmsg)
+		}
+	}
+	return nil
+}
+
 func (s *MaxcomputeService) DescribeMaxcomputeUsers() ([]interface{}, error) {
 	action := "GetOdpsUserList"
 	request := s.client.NewCommonRequest("POST", "ascm", "2019-05-10", action, "")
 	request.SetDomain(s.client.Config.Endpoints[connectivity.ASAPICode])
+	request.PathPattern = "/asapi/v3"
 
 	response := make(map[string]interface{})
 	bresponse, err := s.client.ProcessCommonRequest(request)
@@ -23,6 +44,9 @@ func (s *MaxcomputeService) DescribeMaxcomputeUsers() ([]interface{}, error) {
 	err = json.Unmarshal(bresponse.GetHttpContentBytes(), &response)
 	if err != nil {
 		return nil, errmsgs.WrapErrorf(err, errmsgs.DefaultErrorMsg, "alibabacloudstack_maxcompute_user", action, errmsgs.AlibabacloudStackSdkGoERROR)
+	}
+	if bizErr := checkAsapiResponseError(response); bizErr != nil {
+		return nil, errmsgs.WrapErrorf(bizErr, errmsgs.DefaultErrorMsg, "alibabacloudstack_maxcompute_user", action, errmsgs.AlibabacloudStackSdkGoERROR)
 	}
 
 	datas, err := jsonpath.Get("$.data", response)
@@ -39,6 +63,7 @@ func (s *MaxcomputeService) DescribeMaxcomputeUser(id string) (map[string]interf
 	action := "GetOdpsUserList"
 	request := s.client.NewCommonRequest("POST", "ascm", "2019-05-10", action, "")
 	request.SetDomain(s.client.Config.Endpoints[connectivity.ASAPICode])
+	request.PathPattern = "/asapi/v3"
 	request.QueryParams["Id"] = id
 
 	response := make(map[string]interface{})
@@ -50,6 +75,9 @@ func (s *MaxcomputeService) DescribeMaxcomputeUser(id string) (map[string]interf
 	err = json.Unmarshal(bresponse.GetHttpContentBytes(), &response)
 	if err != nil {
 		return response, errmsgs.WrapErrorf(err, errmsgs.DefaultErrorMsg, "alibabacloudstack_maxcompute_user", action, errmsgs.AlibabacloudStackSdkGoERROR)
+	}
+	if bizErr := checkAsapiResponseError(response); bizErr != nil {
+		return nil, errmsgs.WrapErrorf(bizErr, errmsgs.DefaultErrorMsg, "alibabacloudstack_maxcompute_user", action, errmsgs.AlibabacloudStackSdkGoERROR)
 	}
 
 	datas, err := jsonpath.Get("$.data", response)
@@ -94,6 +122,7 @@ func (s *MaxcomputeService) GetOrCreateMaxcomputeUser(username string) (userId s
 	action := "CreateOdpsUser"
 	request := s.client.NewCommonRequest("POST", "ascm", "2019-05-10", action, "")
 	request.SetDomain(s.client.Config.Endpoints[connectivity.ASAPICode])
+	request.PathPattern = "/asapi/v3"
 	mergeMaps(request.QueryParams, map[string]string{
 		"UserName":    username,
 		"Description": "Auto created for test",
@@ -109,6 +138,9 @@ func (s *MaxcomputeService) GetOrCreateMaxcomputeUser(username string) (userId s
 	err = json.Unmarshal(bresponse.GetHttpContentBytes(), &response)
 	if err != nil {
 		return "", "", errmsgs.WrapErrorf(err, errmsgs.DefaultErrorMsg, "alibabacloudstack_maxcompute_user", action, errmsgs.AlibabacloudStackSdkGoERROR)
+	}
+	if bizErr := checkAsapiResponseError(response); bizErr != nil {
+		return "", "", errmsgs.WrapErrorf(bizErr, errmsgs.DefaultErrorMsg, "alibabacloudstack_maxcompute_user", action, errmsgs.AlibabacloudStackSdkGoERROR)
 	}
 
 	// Re-query the user list to retrieve the newly created user information

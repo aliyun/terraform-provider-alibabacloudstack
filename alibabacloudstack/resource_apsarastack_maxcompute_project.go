@@ -10,6 +10,7 @@ import (
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/errmsgs"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
 func resourceAlibabacloudStackMaxcomputeProject() *schema.Resource {
@@ -52,21 +53,22 @@ func resourceAlibabacloudStackMaxcomputeProject() *schema.Resource {
 				Default:  false,
 				Optional: true,
 			},
-			// "encryption": {
-			// 	Type:     schema.TypeBool,
-			// 	Default:  false,
-			// 	Optional: true,
-			// },
-			// "encrypt_algorithm": {
-			// 	Type:         schema.TypeString,
-			// 	Optional:     true,
-			// 	Computed:     true,
-			// 	ValidateFunc: validation.StringInSlice([]string{"SM4", "RC4", "AES256", "AESCTR"}, false),
-			// },
-			// "encryption_key": {
-			// 	Type:     schema.TypeString,
-			// 	Optional: true,
-			// },
+			"encryption": {
+				Type:     schema.TypeBool,
+				Optional: true,
+				Computed: true,
+			},
+			"encrypt_algorithm": {
+				Type:         schema.TypeString,
+				Optional:     true,
+				Computed:     true,
+				ValidateFunc: validation.StringInSlice([]string{"SM4", "RC4", "AES256", "AESCTR"}, false),
+			},
+			"encryption_key": {
+				Type:     schema.TypeString,
+				Optional: true,
+				Computed: true,
+			},
 			"vpc_ids": {
 				Type:     schema.TypeList,
 				Optional: true,
@@ -140,11 +142,6 @@ func resourceAlibabacloudStackMaxcomputeProjectCreate(d *schema.ResourceData, me
 		"EngineInfo":     string(engineInfoStr),
 	}
 
-	// if d.Get("encryption").(bool) {
-	// 	body["EnabledMcEncrypt"] = "1"
-	// 	body["McEncryptAlgorithm"] = d.Get("encrypt_algorithm").(string)
-	// 	body["McEncryptKey"] = d.Get("encryption_key").(string)
-	// }
 	mergeMaps(request.QueryParams, body)
 	bresponse, err := client.ProcessCommonRequest(request)
 	addDebug(request.GetActionName(), bresponse, request, request.QueryParams)
@@ -163,7 +160,38 @@ func resourceAlibabacloudStackMaxcomputeProjectCreate(d *schema.ResourceData, me
 		return errmsgs.WrapErrorf(err, errmsgs.FailedGetAttributeMsg, "alibabacloudstack_maxcompute_project", "$", response)
 	}
 	d.SetId(fmt.Sprint(id))
-	// d.SetId("21")
+	// Apply encryption via UpdateOdpsProjectPropertiesForAscm after creation
+	if d.Get("encryption").(bool) {
+		if encErr := updateMaxcomputeProjectEncryption(d, meta); encErr != nil {
+			return encErr
+		}
+	}
+	return nil
+}
+
+func updateMaxcomputeProjectEncryption(d *schema.ResourceData, meta interface{}) error {
+	client := meta.(*connectivity.AlibabacloudStackClient)
+	request := client.NewCommonRequest("POST", "dataworks-private-cloud", "2019-01-17", "UpdateOdpsProjectPropertiesForAscm", "")
+	encrypt_algorithm := d.Get("encrypt_algorithm").(string)
+	encryption_key := d.Get("encryption_key").(string)
+	encryption := fmt.Sprintf("{\"ENCRYPTION_ENABLE\":\"true\",\"ENCRYPTION_ALGORITHM\":\"%s\",\"ENCRYPTION_KEY\":\"%s\"}", encrypt_algorithm, encryption_key)
+	propertyMap := map[string]interface{}{"ENCRYPTION": encryption}
+	propertyStr, _ := json.Marshal(propertyMap)
+	mergeMaps(request.QueryParams, map[string]string{
+		"Region":      client.RegionId,
+		"Action":      "UpdateOdpsProjectPropertiesForAscm",
+		"AccessKeyId": client.AccessKey,
+		"EngineId":    d.Get("name").(string),
+		"ProjectName": d.Get("name").(string),
+		"PropertyMap": string(propertyStr),
+	})
+	bresponse, err := client.ProcessCommonRequest(request)
+	addDebug(request.GetActionName(), bresponse, request, request.QueryParams)
+	if err != nil {
+		errmsg := ""
+		errmsg = errmsgs.GetBaseResponseErrorMessage(bresponse.BaseResponse)
+		return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_maxcompute_project", "UpdateOdpsProjectPropertiesForAscm", errmsg)
+	}
 	return nil
 }
 
@@ -197,14 +225,29 @@ func resourceAlibabacloudStackMaxcomputeProjectRead(d *schema.ResourceData, meta
 	if err != nil {
 		return errmsgs.WrapError(err)
 	}
-	// encryption := make(map[string]interface{})
-	// err = json.Unmarshal([]byte(Properties["ENCRYPTION"].(string)), &encryption)
-	// if err != nil {
-	// 	return errmsgs.WrapError(err)
-	// }
-	// d.Set("encryption", encryption["ENCRYPTION_ENABLE"].(string) == "true")
-	// d.Set("encrypt_algorithm", encryption["ENCRYPTION_ALGORITHM"].(string))
-	// d.Set("encryption_key", encryption["ENCRYPTION_KEY"].(string))
+	if v, ok := Properties["ENCRYPTION"]; ok && v != nil {
+		if encryptionStr, ok := v.(string); ok && encryptionStr != "" {
+			encryption := make(map[string]interface{})
+			err = json.Unmarshal([]byte(encryptionStr), &encryption)
+			if err != nil {
+				return errmsgs.WrapError(err)
+			}
+			if enable, ok := encryption["ENCRYPTION_ENABLE"]; ok {
+				switch e := enable.(type) {
+				case string:
+					d.Set("encryption", e == "true")
+				case bool:
+					d.Set("encryption", e)
+				}
+			}
+			if algo, ok := encryption["ENCRYPTION_ALGORITHM"]; ok {
+				d.Set("encrypt_algorithm", fmt.Sprint(algo))
+			}
+			if key, ok := encryption["ENCRYPTION_KEY"]; ok {
+				d.Set("encryption_key", fmt.Sprint(key))
+			}
+		}
+	}
 	vpcData := make([]string, 0)
 	vpcs := make([]string, 0)
 	vpcStr := Properties["odps.security.vpc.whitelist"].(string)
@@ -224,29 +267,11 @@ func resourceAlibabacloudStackMaxcomputeProjectRead(d *schema.ResourceData, meta
 
 func resourceAlibabacloudStackMaxcomputeProjectUpdate(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*connectivity.AlibabacloudStackClient)
-	// if !d.IsNewResource() && d.HasChanges("encryption", "encrypt_algorithm", "encryption_key") {
-	// 	request := client.NewCommonRequest("POST", "dataworks-private-cloud", "2019-01-17", "UpdateOdpsProjectPropertiesForAscm", "")
-	// 	encrypt_algorithm := d.Get("encrypt_algorithm").(string)
-	// 	encryption_key := d.Get("encryption_key").(string)
-	// 	encryption := fmt.Sprintf("{\"ENCRYPTION_ENABLE\":\"true\",\"ENCRYPTION_ALGORITHM\":\"%s\",\"ENCRYPTION_KEY\":\"%s\"}", encrypt_algorithm, encryption_key)
-	// 	propertyMap := map[string]interface{}{"ENCRYPTION": encryption}
-	// 	propertyStr, _ := json.Marshal(propertyMap)
-	// 	mergeMaps(request.QueryParams, map[string]string{
-	// 		"Region":      client.RegionId,
-	// 		"Action":      "UpdateOdpsProjectPropertiesForAscm",
-	// 		"AccessKeyId": client.AccessKey,
-	// 		"EngineId":    d.Get("name").(string),
-	// 		"ProjectName": d.Get("name").(string),
-	// 		"PropertyMap": string(propertyStr),
-	// 	})
-	// 	bresponse, err := client.ProcessCommonRequest(request)
-	// 	addDebug(request.GetActionName(), bresponse, request, request.QueryParams)
-	// 	if err != nil {
-	// 		errmsg := ""
-	// 		errmsg = errmsgs.GetBaseResponseErrorMessage(bresponse.BaseResponse)
-	// 		return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_maxcompute_project", "UpdateOdpsProjectPropertiesForAscm", errmsg)
-	// 	}
-	// }
+	if !d.IsNewResource() && d.HasChanges("encryption", "encrypt_algorithm", "encryption_key") {
+		if err := updateMaxcomputeProjectEncryption(d, meta); err != nil {
+			return err
+		}
+	}
 	if d.HasChange("vpc_ids") && !(d.IsNewResource() && len(d.Get("vpc_ids").([]interface{})) == 0) {
 		vpc := make([]string, 0)
 		for _, vpc_id := range d.Get("vpc_ids").([]interface{}) {
