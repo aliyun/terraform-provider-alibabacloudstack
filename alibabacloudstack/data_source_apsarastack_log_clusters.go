@@ -1,7 +1,6 @@
 package alibabacloudstack
 
 import (
-	"encoding/json"
 	"regexp"
 
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
@@ -63,19 +62,15 @@ func dataSourceAlibabacloudStackLogClusters() *schema.Resource {
 
 func dataSourceAlibabacloudStackLogClustersRead(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*connectivity.AlibabacloudStackClient)
+	logService := LogService{client}
 
-	request := client.NewCommonRequest("GET", "Sls", "2020-03-31", "ListClusters", "/sls/v1/cluster/listClusters")
-
-	response, err := client.ProcessCommonRequest(request)
-	if err != nil {
-		errmsg := errmsgs.GetBaseResponseErrorMessage(response.BaseResponse)
-		return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_log_clusters", request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
+	if err := logService.resolveSlsEndpointsLazy(); err != nil {
+		return err
 	}
 
-	var result ListClustersResponse
-	err = json.Unmarshal(response.GetHttpContentBytes(), &result)
+	clusters, err := logService.GetSlsClusters()
 	if err != nil {
-		return errmsgs.WrapError(err)
+		return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_log_clusters", "ListClusters", errmsgs.AlibabacloudStackSdkGoERROR, err.Error())
 	}
 
 	idsMap := getIdsStringFilter(d)
@@ -88,7 +83,7 @@ func dataSourceAlibabacloudStackLogClustersRead(d *schema.ResourceData, meta int
 	var ids []string
 	var s []map[string]interface{}
 
-	for _, cluster := range result.Clusters {
+	for _, cluster := range clusters {
 		if len(idsMap) > 0 {
 			if _, ok := idsMap[cluster.Name]; !ok {
 				continue
@@ -120,19 +115,4 @@ func dataSourceAlibabacloudStackLogClustersRead(d *schema.ResourceData, meta int
 	}
 
 	return nil
-}
-
-type ListClustersResponse struct {
-	Count    int              `json:"count"`
-	Total    int              `json:"total"`
-	Clusters []SlsClusterInfo `json:"clusters"`
-}
-
-type SlsClusterInfo struct {
-	Name        string `json:"name"`
-	RegionId    string `json:"regionId"`
-	DataServer  string `json:"dataServer"`
-	Status      string `json:"status"`
-	Zone        string `json:"zone"`
-	Description string `json:"description"`
 }

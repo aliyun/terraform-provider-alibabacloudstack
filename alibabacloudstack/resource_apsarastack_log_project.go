@@ -1,7 +1,9 @@
 package alibabacloudstack
 
 import (
+	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
@@ -46,10 +48,33 @@ func resourceAlibabacloudStackLogProjectCreate(d *schema.ResourceData, meta inte
 	description := d.Get("description").(string)
 	var err error
 
+	// Fallback: if cluster_name is not specified, query ListClusters and auto-select if only one exists
+	clusterName := ""
+	if v, ok := d.GetOk("cluster_name"); ok && v.(string) != "" {
+		clusterName = v.(string)
+	} else {
+		clusters, clusterErr := logService.GetSlsClusters()
+		if clusterErr == nil {
+			if len(clusters) == 1 {
+				clusterName = clusters[0].Name
+				log.Printf("[INFO] Auto-selected SLS cluster %s for project %s (only one cluster available)", clusterName, name)
+			} else if len(clusters) > 1 {
+				var clusterList strings.Builder
+				clusterList.WriteString(fmt.Sprintf("multiple SLS clusters found in region %s, please specify cluster_name. Available clusters:\n", client.Config.RegionId))
+				for _, c := range clusters {
+					clusterList.WriteString(fmt.Sprintf("  - name: %s, zone: %s\n", c.Name, c.Zone))
+				}
+				return errmsgs.WrapErrorf(fmt.Errorf(clusterList.String()), errmsgs.DefaultErrorMsg, "alibabacloudstack_log_project", "CreateProject", errmsgs.AlibabacloudStackSdkGoERROR)
+			}
+		} else {
+			log.Printf("[WARN] Failed to query SLS clusters for auto-selection: %v", clusterErr)
+		}
+	}
+
 	// Attempt 1: New API (2020-03-31)
 	requestBody := map[string]interface{}{"ProjectName": name, "Description": description}
-	if v, ok := d.GetOk("cluster_name"); ok && v.(string) != "" {
-		requestBody["ClusterName"] = v.(string)
+	if clusterName != "" {
+		requestBody["ClusterName"] = clusterName
 	}
 	requestHeaders := map[string]string{"AccessKeyId": client.AccessKey} // necessary
 	_, err = client.DoTeaRequest("POST", "Sls", "2020-03-31", "CreateProject", "/sls/v1/project/createProjectWithCluster", requestHeaders, nil, requestBody)
@@ -66,8 +91,8 @@ func resourceAlibabacloudStackLogProjectCreate(d *schema.ResourceData, meta inte
 			request.SetDomain(client.Config.Endpoints[connectivity.ASAPICode])
 			request.QueryParams["projectName"] = name
 			request.QueryParams["Description"] = description
-			if v, ok := d.GetOk("cluster_name"); ok && v.(string) != "" {
-				requestBody["ClusterName"] = v.(string)
+			if clusterName != "" {
+				request.QueryParams["ClusterName"] = clusterName
 			}
 
 			bresponse, err := client.ProcessCommonRequest(request)
