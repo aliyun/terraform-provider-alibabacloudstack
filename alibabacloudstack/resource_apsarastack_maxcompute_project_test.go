@@ -46,14 +46,14 @@ func TestAccAlibabacloudStackMaxcomputeProject_basic(t *testing.T) {
 				Config: testAccConfig(map[string]interface{}{
 					"encryption":        "true",
 					"encrypt_algorithm": "AES256",
-					"encryption_key":    "6cc5b591-0e73-4168-ae54-a1a6e38bae36",
+					"encryption_key":    "${alibabacloudstack_kms_key.default.id}",
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
 						"encryption":        "true",
 						"encrypt_algorithm": "AES256",
-						"encryption_key":    "6cc5b591-0e73-4168-ae54-a1a6e38bae36",
 					}),
+					resource.TestCheckResourceAttrPair(resourceId, "encryption_key", "alibabacloudstack_kms_key.default", "id"),
 				),
 			},
 			{
@@ -93,7 +93,7 @@ func TestAccAlibabacloudStackMaxcomputeProject_encryption(t *testing.T) {
 					"vpc_ids":           []string{"${alibabacloudstack_vpc_vpc.default.id}"},
 					"encryption":        "true",
 					"encrypt_algorithm": "AES256",
-					"encryption_key":    "6cc5b591-0e73-4168-ae54-a1a6e38bae36",
+					"encryption_key":    "${alibabacloudstack_kms_key.default.id}",
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
@@ -103,8 +103,8 @@ func TestAccAlibabacloudStackMaxcomputeProject_encryption(t *testing.T) {
 						"vpc_ids.#":         CHECKSET,
 						"encryption":        "true",
 						"encrypt_algorithm": "AES256",
-						"encryption_key":    "6cc5b591-0e73-4168-ae54-a1a6e38bae36",
 					}),
+					resource.TestCheckResourceAttrPair(resourceId, "encryption_key", "alibabacloudstack_kms_key.default", "id"),
 				),
 			},
 			{
@@ -127,6 +127,12 @@ data "alibabacloudstack_maxcompute_clusters" "default"{
 	// name_regex = "HYBRIDODPSCLUSTER-.*"
 }
 %s
+
+resource "alibabacloudstack_kms_key" "default" {
+	description            = "tf-testacc-maxcompute-project-encryption"
+	pending_window_in_days = 7
+	key_state              = "Enabled"
+}
 
 resource "alibabacloudstack_maxcompute_cu" "default" {
 	cu_name =      "${var.name}"
