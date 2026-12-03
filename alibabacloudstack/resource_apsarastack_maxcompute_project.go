@@ -244,7 +244,8 @@ func resourceAlibabacloudStackMaxcomputeProjectRead(d *schema.ResourceData, meta
 				d.Set("encrypt_algorithm", fmt.Sprint(algo))
 			}
 			if key, ok := encryption["ENCRYPTION_KEY"]; ok {
-				d.Set("encryption_key", fmt.Sprint(key))
+				// MaxCompute reports the BYOK key as "<KeyId>:<AliUid>"; keep the bare id.
+				d.Set("encryption_key", strings.SplitN(fmt.Sprint(key), ":", 2)[0])
 			}
 		}
 	}
