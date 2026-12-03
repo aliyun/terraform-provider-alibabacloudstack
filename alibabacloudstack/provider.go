@@ -235,6 +235,18 @@ func Provider() *schema.Provider {
 				Description: descriptions["sls_endpoint"],
 				Deprecated:  "Use schema endpoints replace sls_endpoint. remove in 3.21.0",
 			},
+			"sls_cluster_name": {
+				Type:        schema.TypeString,
+				Optional:    true,
+				DefaultFunc: schema.EnvDefaultFunc("ALIBABACLOUDSTACK_SLS_CLUSTER_NAME", nil),
+				Description: descriptions["sls_cluster_name"],
+			},
+			"sls_cluster_zone": {
+				Type:        schema.TypeString,
+				Optional:    true,
+				DefaultFunc: schema.EnvDefaultFunc("ALIBABACLOUDSTACK_SLS_CLUSTER_ZONE", nil),
+				Description: descriptions["sls_cluster_zone"],
+			},
 			"max_retry_timeout": {
 				Type:        schema.TypeInt,
 				Optional:    true,
@@ -1236,6 +1248,8 @@ func providerConfigure(d *schema.ResourceData) (interface{}, error) {
 		MaxRetryTimeout:      d.Get("max_retry_timeout").(int),
 		PopgwDomain:          d.Get("popgw_domain").(string),
 		SlsDataEndpoint:      d.Get("sls_openapi_endpoint").(string),
+		SlsClusterName:       d.Get("sls_cluster_name").(string),
+		SlsClusterZone:       d.Get("sls_cluster_zone").(string),
 	}
 	if v, ok := d.GetOk("security_transport"); config.SecureTransport == "" && ok && v.(string) != "" {
 		config.SecureTransport = v.(string)
@@ -1379,6 +1393,19 @@ func providerConfigure(d *schema.ResourceData) (interface{}, error) {
 		return nil, err
 	}
 
+	// Auto-resolve SLS endpoints via ListClusters POP API when SLS control plane endpoint is configured
+	if client.Config.Endpoints[connectivity.SLSCode] != "" {
+		logService := LogService{client: client}
+		if resolveErr := logService.ResolveSlsEndpoints(); resolveErr != nil {
+			return nil, resolveErr
+		}
+	} else {
+		log.Printf("[WARN] SLS control plane endpoint (SLSCode) is not configured. " +
+			"Skipping ListClusters auto-resolution. " +
+			"Please configure 'popgw_domain' or explicitly set 'endpoints { sls = \"...\" slsdata = \"...\" }' " +
+			"if you need to use SLS resources.")
+	}
+
 	return client, nil
 }
 
@@ -1395,6 +1422,8 @@ func init() {
 		"client_read_timeout":    "The maximum duration (in milliseconds) for reading a single response from the API server. Default is 60000 ms (60 seconds).",
 		"client_connect_timeout": "The maximum duration (in milliseconds) for establishing a connection to the API server. Default is 60000 ms (60 seconds).",
 		"kmsdata_endpoint":       "The endpoint of KMS data gateway for legacy path (without POP gateway). remove in 3.21.0.",
+		"sls_cluster_name":       "The name of the SLS cluster to use. When multiple SLS clusters are available, this parameter specifies the target cluster for endpoint auto-resolution via ListClusters.",
+		"sls_cluster_zone":       "The zone of the SLS cluster to use. When multiple SLS clusters are available, this parameter filters clusters by zone for endpoint auto-resolution via ListClusters.",
 	}
 }
 func endpointsSchema() *schema.Schema {

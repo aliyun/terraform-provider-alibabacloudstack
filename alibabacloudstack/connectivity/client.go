@@ -1296,8 +1296,8 @@ func (client *AlibabacloudStackClient) DoTeaRequest(method, popcode, version, ap
 		if pathpattern != "" {
 			response, err = func() (map[string]interface{}, error) {
 				sdkConfig := client.teaRoaSdkConfig
-				sdkConfig.SetEndpoint(endpoint).SetReadTimeout(readTimeout)    // Unit: milliseconds
-				sdkConfig.SetEndpoint(endpoint).SetReadTimeout(connectTimeout) // Unit: milliseconds
+				sdkConfig.SetEndpoint(endpoint).SetReadTimeout(readTimeout)       // Unit: milliseconds
+				sdkConfig.SetEndpoint(endpoint).SetConnectTimeout(connectTimeout) // Unit: milliseconds
 				sdkConfig.SetProtocol(protocol)
 				conn, err := roa.NewClient(&sdkConfig)
 				if err != nil {

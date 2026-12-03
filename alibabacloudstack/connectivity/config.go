@@ -46,6 +46,8 @@ type Config struct {
 	Endpoints                map[ServiceCode]string
 	OssEndpoints             *map[string]string
 	SlsDataEndpoint          string
+	SlsClusterName           string
+	SlsClusterZone           string
 	ConfigurationSource      string
 	Insecure                 bool
 	Proxy                    string

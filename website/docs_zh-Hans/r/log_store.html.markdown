@@ -15,12 +15,10 @@ description: |-
 
 ### 基础用法
 
-要调用此资源，您需要在provider参数中设置sls的endpoint地址
+配置了 `popgw_domain` 时，SLS endpoint 将通过 `GetListClusters` POP 接口自动获取：
 ```
 provider "alibabacloudstack" {
-  endpoints {
-    sls_endpoint = "var.sls_openapi_endpoint"
-  }
+  popgw_domain = "example.com"
 }
 
 resource "alibabacloudstack_log_project" "example" {
@@ -40,9 +38,7 @@ resource "alibabacloudstack_log_store" "example" {
 加密用法
 ```
 provider "alibabacloudstack" {
-  endpoints {
-    sls_endpoint = "var.sls_openapi_endpoint"
-  }
+  popgw_domain = "example.com"
 }
 
 resource "alibabacloudstack_log_project" "example" {

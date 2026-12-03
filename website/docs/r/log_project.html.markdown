@@ -14,10 +14,27 @@ You can manage all the logs, and the related log sources of an application by us
 ## Example Usage
 
 Basic Usage
-To invoke this resource, you need to set the provider parameter: sls_openapi_endpoint
+
+When `popgw_domain` is configured, SLS endpoints are automatically resolved via the `GetListClusters` POP API:
 ```hcl
 provider "alibabacloudstack" {
-  sls_openapi_endpoint = "var.sls_openapi_endpoint"
+  popgw_domain = "example.com"
+  ...
+}
+
+resource "alibabacloudstack_log_project" "example" {
+  name        = "tf-log"
+  description = "created by terraform"
+}
+```
+
+For environments without the `GetListClusters` API, explicitly configure SLS endpoints:
+```hcl
+provider "alibabacloudstack" {
+  endpoints {
+    sls     = "https://sls-console-region.example.com"
+    slsdata = "https://data-region.sls-pub.example.com"
+  }
   ...
 }
 

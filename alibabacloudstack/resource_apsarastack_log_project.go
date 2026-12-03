@@ -57,7 +57,8 @@ func resourceAlibabacloudStackLogProjectCreate(d *schema.ResourceData, meta inte
 	// If new API fails, fallback to old API
 	if err != nil {
 		if errmsgs.IsExpectedErrors(err, "InvalidVersion") {
-			// TODO: Remove old API logic in version 3.21.0
+			// DEPRECATED: This ASAPI fallback path is deprecated and will be removed in version 3.21.0.
+			// ASAPI is closed in 3.18+. Please ensure SLS endpoints are configured via ListClusters or explicitly.
 			log.Printf("[WARN] Sls 2020-03-31 CreateProject failed: %v, fallback to 2020-03-31 API", err)
 
 			// Attempt 2: Old API (2020-03-31) - will be removed in 3.21.0
@@ -133,7 +134,8 @@ func resourceAlibabacloudStackLogProjectUpdate(d *schema.ResourceData, meta inte
 
 		// If new API fails, fallback to old API
 		if err != nil && errmsgs.IsExpectedErrors(err, "InvalidVersion") {
-			// TODO: Remove old API logic in version 3.21.0
+			// DEPRECATED: This ASAPI fallback path is deprecated and will be removed in version 3.21.0.
+			// ASAPI is closed in 3.18+. Please ensure SLS endpoints are configured via ListClusters or explicitly.
 			log.Printf("[WARN] Sls 2020-03-31 UpdateProject failed: %v, fallback to 2020-03-31 API", err)
 
 			// Attempt 2: Old API (2020-03-31) - will be removed in 3.21.0
@@ -170,7 +172,8 @@ func resourceAlibabacloudStackLogProjectDelete(d *schema.ResourceData, meta inte
 
 	// If new API fails, fallback to old API
 	if err != nil && errmsgs.IsExpectedErrors(err, "InvalidVersion") {
-		// TODO: Remove old API logic in version 3.21.0
+		// DEPRECATED: This ASAPI fallback path is deprecated and will be removed in version 3.21.0.
+		// ASAPI is closed in 3.18+. Please ensure SLS endpoints are configured via ListClusters or explicitly.
 		log.Printf("[WARN] Sls 2020-03-31 DeleteProject failed: %v, fallback to 2020-03-31 API", err)
 
 		// Attempt 2: Old API (2020-03-31) - will be removed in 3.21.0

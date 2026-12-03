@@ -15,10 +15,10 @@ and each project can create multiple Logstores. [Refer to details](https://help.
 
 Basic Usage
 
-To invoke this resource, you need to set the provider parameter: sls_openapi_endpoint
+When `popgw_domain` is configured, SLS endpoints are automatically resolved via the `GetListClusters` POP API:
 ```
 provider "alibabacloudstack" {
-  sls_openapi_endpoint = "var.sls_openapi_endpoint"
+  popgw_domain = "example.com"
   ...
 }
 
@@ -39,7 +39,7 @@ resource "alibabacloudstack_log_store" "example" {
 Encrypt Usage
 ```
 provider "alibabacloudstack" {
-  sls_openapi_endpoint = "var.sls_openapi_endpoint"
+  popgw_domain = "example.com"
   ...
 }
 

@@ -2,6 +2,7 @@ package alibabacloudstack
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"net/url"
@@ -22,6 +23,27 @@ var (
 	slsEndpointCache   = make(map[string]string)
 	slsEndpointCacheMu sync.RWMutex
 )
+
+// slsClusterEndpoints caches the globally resolved SLS cluster endpoints to avoid repeated API calls.
+var (
+	slsClusterEndpoints   *SlsClusterEndpoint
+	slsClusterEndpointsMu sync.RWMutex
+)
+
+type SlsClusterEndpoint struct {
+	Name       string `json:"name"`
+	RegionId   string `json:"regionId"`
+	DataServer string `json:"dataServer"`
+	ScmServer  string `json:"scmServer"`
+	Status     string `json:"status"`
+	Zone       string `json:"zone"`
+}
+
+type SlsListClustersResponse struct {
+	Count    int                  `json:"count"`
+	Total    int                  `json:"total"`
+	Clusters []SlsClusterEndpoint `json:"clusters"`
+}
 
 type LogService struct {
 	client *connectivity.AlibabacloudStackClient
@@ -74,7 +96,8 @@ func (s *LogService) DescribeLogProject(id string) (*LogProject, error) {
 
 	// If new API fails, fallback to old API
 	if err != nil && errmsgs.IsExpectedErrors(err, "InvalidVersion") {
-		// TODO: Remove old API logic in version 3.21.0
+		// DEPRECATED: This ASAPI fallback path is deprecated and will be removed in version 3.21.0.
+		// ASAPI is closed in 3.18+. Please migrate to the POP ListClusters API for automatic endpoint resolution.
 		log.Printf("[WARN] SLS 2019-10-23 GetProject failed: %v, fallback to 2020-03-31 API", err)
 
 		// Attempt 2: Old API (2020-03-31) - will be removed in 3.21.0
@@ -132,12 +155,272 @@ func (s *LogService) DescribeLogProject(id string) (*LogProject, error) {
 	return logProject, nil
 }
 
+// IsSlsClusterListUnavailable checks if the error indicates that ListClusters POP API is not available.
+func IsSlsClusterListUnavailable(err error) bool {
+	if err == nil {
+		return false
+	}
+	errStr := err.Error()
+	// HTTP 404, DNS failure, gateway-level errors, or permission errors indicating the API/endpoint is not available
+	unavailablePatterns := []string{
+		"404",
+		"InvalidApi",
+		"InvalidAction.NotFound",
+		"MissingParameter",
+		"InvalidAction",
+		"UnsupportedOperation",
+		"The specified api is not found",
+		"no such host",
+		"ERR_DNS_FAIL",
+		"Unable to determine IP address",
+		"Server Failure",
+		"NameResolutionError",
+		"dial tcp: lookup",
+		"No permission",
+		"ascm.manage.InternalError",
+		"Forbidden",
+		"InvalidProduct.NotFound",
+	}
+	for _, pattern := range unavailablePatterns {
+		if strings.Contains(errStr, pattern) {
+			return true
+		}
+	}
+	return false
+}
+
+// GetSlsEndpointViaClusterList attempts to resolve SLS endpoints via ListClusters POP API.
+// It falls back to ListClusters via ASAPI endpoint if ListClusters is unavailable.
+// If the configured SLS endpoint fails with DNS/connection errors, it tries an alternate
+// SLS management endpoint pattern: sls-management-pop.{region}.intra.{domain}
+func (s *LogService) GetSlsEndpointViaClusterList() (*SlsClusterEndpoint, error) {
+	var result SlsListClustersResponse
+	var err error
+
+	// Attempt 1: Try ListClusters via DoTeaRequest (new Tea SDK style)
+	requestHeaders := map[string]string{"AccessKeyId": s.client.AccessKey}
+	response, teaErr := s.client.DoTeaRequest("GET", "Sls", "2020-03-31", "ListClusters", "/sls/v1/cluster/listClusters", requestHeaders, nil, nil)
+	if teaErr == nil {
+		responseBytes, marshalErr := json.Marshal(response)
+		if marshalErr == nil {
+			err = json.Unmarshal(responseBytes, &result)
+		}
+	} else {
+		err = teaErr
+	}
+
+	// Attempt 2: If DoTeaRequest failed with API unavailable, try ProcessCommonRequest style
+	if err != nil && !IsSlsClusterListUnavailable(err) {
+		request := s.client.NewCommonRequest("GET", "Sls", "2020-03-31", "ListClusters", "/sls/v1/cluster/listClusters")
+		bresponse, commonErr := s.client.ProcessCommonRequest(request)
+		if commonErr == nil && bresponse != nil {
+			err = json.Unmarshal(bresponse.GetHttpContentBytes(), &result)
+		} else {
+			err = commonErr
+		}
+	}
+
+	// Attempt 2b: If both failed with DNS/connection errors, try alternate SLS management endpoint.
+	// Some environments use sls-management-pop.{region}.intra.{domain} instead of the template-generated endpoint.
+	if err != nil && IsSlsClusterListUnavailable(err) && s.client.Config.PopgwDomain != "" {
+		domainSuffix := strings.TrimPrefix(s.client.Config.PopgwDomain, "inter.")
+		alternateEndpoint := fmt.Sprintf("sls-management-pop.%s.intra.%s", s.client.Config.RegionId, domainSuffix)
+		log.Printf("[WARN] Configured SLS endpoint unavailable, trying alternate endpoint: %s", alternateEndpoint)
+
+		request := s.client.NewCommonRequest("GET", "Sls", "2020-03-31", "ListClusters", "/sls/v1/cluster/listClusters")
+		request.SetDomain(alternateEndpoint)
+		bresponse, altErr := s.client.ProcessCommonRequest(request)
+		if altErr == nil && bresponse != nil {
+			respBody := string(bresponse.GetHttpContentBytes())
+			if len(respBody) > 200 {
+				respBody = respBody[:200] + "..."
+			}
+			log.Printf("[DEBUG] Alternate endpoint ListClusters response: status=%d, body=%s", bresponse.GetHttpStatus(), respBody)
+			if unmarshalErr := json.Unmarshal(bresponse.GetHttpContentBytes(), &result); unmarshalErr == nil {
+				err = nil
+				log.Printf("[INFO] ListClusters succeeded via alternate endpoint: %s", alternateEndpoint)
+			} else {
+				log.Printf("[WARN] Alternate endpoint ListClusters unmarshal failed: %v", unmarshalErr)
+			}
+		} else if altErr != nil {
+			log.Printf("[WARN] Alternate endpoint ListClusters request failed: %v", altErr)
+		}
+		if err != nil {
+			// Also try ListClusters via alternate endpoint
+			request2 := s.client.NewCommonRequest("GET", "Sls", "2020-03-31", "ListClusters", "/sls/v1/cluster/listClusters")
+			request2.SetDomain(alternateEndpoint)
+			bresponse2, altErr2 := s.client.ProcessCommonRequest(request2)
+			if altErr2 == nil && bresponse2 != nil {
+				respBody2 := string(bresponse2.GetHttpContentBytes())
+				if len(respBody2) > 200 {
+					respBody2 = respBody2[:200] + "..."
+				}
+				log.Printf("[DEBUG] Alternate endpoint ListClusters response: status=%d, body=%s", bresponse2.GetHttpStatus(), respBody2)
+				var listResult ListClustersResponse
+				if unmarshalErr := json.Unmarshal(bresponse2.GetHttpContentBytes(), &listResult); unmarshalErr == nil {
+					result.Clusters = make([]SlsClusterEndpoint, 0, len(listResult.Clusters))
+					for _, c := range listResult.Clusters {
+						result.Clusters = append(result.Clusters, SlsClusterEndpoint{
+							Name:       c.Name,
+							RegionId:   c.RegionId,
+							DataServer: c.DataServer,
+							Status:     c.Status,
+							Zone:       c.Zone,
+						})
+					}
+					err = nil
+					log.Printf("[INFO] ListClusters succeeded via alternate endpoint: %s", alternateEndpoint)
+				} else {
+					log.Printf("[WARN] Alternate endpoint ListClusters unmarshal failed: %v", unmarshalErr)
+				}
+			} else if altErr2 != nil {
+				log.Printf("[WARN] Alternate endpoint ListClusters request failed: %v", altErr2)
+			}
+		}
+	}
+
+	// Attempt 3: If ListClusters is unavailable, fallback to ListClusters via ASAPI endpoint
+	if err != nil && IsSlsClusterListUnavailable(err) {
+		log.Printf("[WARN] ListClusters POP API is not available, falling back to ListClusters via ASAPI endpoint")
+		request := s.client.NewCommonRequest("GET", "Sls", "2020-03-31", "ListClusters", "/sls/v1/cluster/listClusters")
+		bresponse, listErr := s.client.ProcessCommonRequest(request)
+		if listErr == nil && bresponse != nil {
+			var listResult ListClustersResponse
+			if unmarshalErr := json.Unmarshal(bresponse.GetHttpContentBytes(), &listResult); unmarshalErr == nil {
+				// Convert ListClusters result to SlsListClustersResponse format (scmServer will be empty)
+				result.Clusters = make([]SlsClusterEndpoint, 0, len(listResult.Clusters))
+				for _, c := range listResult.Clusters {
+					result.Clusters = append(result.Clusters, SlsClusterEndpoint{
+						Name:       c.Name,
+						RegionId:   c.RegionId,
+						DataServer: c.DataServer,
+						Status:     c.Status,
+						Zone:       c.Zone,
+					})
+				}
+				err = nil
+			} else {
+				err = listErr
+			}
+		} else {
+			err = listErr
+		}
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	// Filter clusters by regionId and status
+	var matchedClusters []SlsClusterEndpoint
+	for _, cluster := range result.Clusters {
+		if cluster.RegionId != s.client.Config.RegionId {
+			continue
+		}
+		if cluster.Status != "Normal" {
+			continue
+		}
+		matchedClusters = append(matchedClusters, cluster)
+	}
+
+	// Further filter by cluster name if specified
+	if s.client.Config.SlsClusterName != "" {
+		var nameMatched []SlsClusterEndpoint
+		for _, cluster := range matchedClusters {
+			if cluster.Name == s.client.Config.SlsClusterName {
+				nameMatched = append(nameMatched, cluster)
+			}
+		}
+		matchedClusters = nameMatched
+	}
+
+	// Further filter by cluster zone if specified
+	if s.client.Config.SlsClusterZone != "" {
+		var zoneMatched []SlsClusterEndpoint
+		for _, cluster := range matchedClusters {
+			if cluster.Zone == s.client.Config.SlsClusterZone {
+				zoneMatched = append(zoneMatched, cluster)
+			}
+		}
+		matchedClusters = zoneMatched
+	}
+
+	if len(matchedClusters) == 0 {
+		return nil, fmt.Errorf("no available SLS cluster found for region %s with status Normal", s.client.Config.RegionId)
+	}
+
+	if len(matchedClusters) == 1 {
+		return &matchedClusters[0], nil
+	}
+
+	// Multiple clusters matched: return error with available cluster list
+	var clusterList strings.Builder
+	clusterList.WriteString("multiple SLS clusters found, please specify one via sls_cluster_name or sls_cluster_zone. Available clusters:\n")
+	for _, c := range matchedClusters {
+		clusterList.WriteString(fmt.Sprintf("  - name: %s, zone: %s, regionId: %s\n", c.Name, c.Zone, c.RegionId))
+	}
+	return nil, fmt.Errorf(clusterList.String())
+}
+
+// ResolveSlsEndpoints attempts to auto-resolve SLS endpoints via ListClusters.
+// It caches the result globally to avoid repeated API calls.
+// ListClusters result takes precedence over auto-generated template endpoints.
+func (s *LogService) ResolveSlsEndpoints() error {
+	// Check global cache first
+	slsClusterEndpointsMu.RLock()
+	cached := slsClusterEndpoints
+	slsClusterEndpointsMu.RUnlock()
+	if cached != nil {
+		if cached.ScmServer != "" {
+			s.client.Config.Endpoints[connectivity.SLSCode] = cached.ScmServer
+		}
+		if cached.DataServer != "" {
+			s.client.Config.Endpoints[connectivity.SlSDataCode] = cached.DataServer
+		}
+		return nil
+	}
+
+	// Call ListClusters (with fallback to ASAPI endpoint)
+	endpoint, err := s.GetSlsEndpointViaClusterList()
+	if err != nil {
+		if IsSlsClusterListUnavailable(err) {
+			log.Printf("[WARN] SLS ListClusters POP API is not available in this environment. " +
+				"Falling back to existing endpoint configuration (template-generated or explicitly set). " +
+				"If SLS operations fail, please explicitly configure correct endpoints. " +
+				"Example: endpoints { sls = \"<scm-server>\" slsdata = \"<data-server>\" }")
+			return nil
+		}
+		return err
+	}
+
+	// Cache the result
+	slsClusterEndpointsMu.Lock()
+	slsClusterEndpoints = endpoint
+	slsClusterEndpointsMu.Unlock()
+
+	// Write endpoints to client config (overwrite template-generated or existing values)
+	if endpoint.ScmServer != "" {
+		s.client.Config.Endpoints[connectivity.SLSCode] = endpoint.ScmServer
+	}
+	if endpoint.DataServer != "" {
+		s.client.Config.Endpoints[connectivity.SlSDataCode] = endpoint.DataServer
+	}
+
+	log.Printf("[INFO] SLS endpoints auto-resolved via ListClusters: SLSCode=%s, SlSDataCode=%s",
+		s.client.Config.Endpoints[connectivity.SLSCode], s.client.Config.Endpoints[connectivity.SlSDataCode])
+	return nil
+}
+
 func (s *LogService) GetSlsDataClient(projectName string) (slsClient sls.ClientInterface, err error) {
 	var endpoint string
 	if s.client.Config.SlsDataEndpoint != "" {
+		// Priority 1: Explicitly configured sls_openapi_endpoint (backward compatible)
 		endpoint = s.client.Config.SlsDataEndpoint
+	} else if s.client.Config.Endpoints[connectivity.SlSDataCode] != "" {
+		// Priority 2: Auto-resolved via ListClusters or explicitly configured endpoints.slsdata
+		endpoint = s.client.Config.Endpoints[connectivity.SlSDataCode]
 	} else {
-		// Check cache with read lock first
+		// Priority 3: Check cache with read lock first
 		slsEndpointCacheMu.RLock()
 		cachedEndpoint, hit := slsEndpointCache[projectName]
 		slsEndpointCacheMu.RUnlock()
@@ -146,10 +429,12 @@ func (s *LogService) GetSlsDataClient(projectName string) (slsClient sls.ClientI
 			// Cache hit: use cached endpoint directly
 			endpoint = cachedEndpoint
 		} else {
-			// Cache miss: fetch from API and store in cache
+			// Priority 4: Cache miss, fallback to DescribeLogProject (legacy path)
 			project, err := s.DescribeLogProject(projectName)
 			if err != nil {
-				return slsClient, errmsgs.WrapError(err)
+				return slsClient, errmsgs.WrapErrorf(err,
+					"failed to resolve SLS data endpoint. Please explicitly configure 'endpoints { sls = \"<control-plane>\" slsdata = \"<data-plane>\" }' "+
+						"or set 'popgw_domain' for automatic resolution via ListClusters")
 			}
 			endpoint = project.DataEndpoint
 
@@ -177,7 +462,6 @@ func (s *LogService) GetSlsDataClient(projectName string) (slsClient sls.ClientI
 
 	return slsClient, nil
 }
-
 
 func (s *LogService) DescribeLogStore(id string) (*sls.LogStore, error) {
 	store := &sls.LogStore{}
@@ -220,7 +504,6 @@ func (s *LogService) DescribeLogStore(id string) (*sls.LogStore, error) {
 	}
 	return store, nil
 }
-
 
 func (s *LogService) DescribeLogStoreIndex(id string) (*sls.Index, error) {
 	index := &sls.Index{}
@@ -549,7 +832,6 @@ func (s *LogService) WaitForLogstoreAlert(id string, status Status, timeout int)
 		}
 	}
 }
-
 
 func CreateDashboard(project, name string, client sls.ClientInterface) error {
 	dashboard := sls.Dashboard{
