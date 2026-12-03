@@ -2,6 +2,7 @@ package alibabacloudstack
 
 import (
 	"fmt"
+	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
@@ -61,6 +62,13 @@ func TestAccAlibabacloudStackMaxcomputeProject_basic(t *testing.T) {
 				ImportState:             true,
 				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"cpu_type", "external_table", "account"},
+			},
+			{
+				// Must stay last: ImportState re-applies this step's merged config.
+				Config: testAccConfig(map[string]interface{}{
+					"disk": "100",
+				}),
+				ExpectError: regexp.MustCompile(`disk attribute cannot be modified`),
 			},
 		},
 	})
