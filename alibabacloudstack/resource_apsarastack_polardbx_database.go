@@ -94,8 +94,8 @@ func resourceAlibabacloudStackPolardbxDatabaseCreate(d *schema.ResourceData, met
 
 	if err != nil {
 		errmsg := ""
-		if response != nil {
-			errmsg = response["Message"].(string)
+		if v, ok := response["Message"]; ok {
+			errmsg = fmt.Sprintf("%v", v)
 		}
 		return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_polardbx_database", "CreateDB", errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
 	}
