@@ -83,6 +83,17 @@ export ALIBABACLOUDSTACK_POPGW_DOMAIN="xxx.xxx.com"
 | insecure             | ALIBABACLOUDSTACK_INSECURE        | bool     | Whether to skip verification of HTTPS certificates      | Determined by the actual situation                                                       | Default: `false`<br>Effective only when protocol is `HTTPS`          |
 | proxy                | ALIBABACLOUDSTACK_PROXY           | string   | The proxy endpoint that is used to access the environment    | Determined by the actual situation                                                       |                                                                      |
 | oss_endpoints      | ALIBABACLOUDSTACK_OSS_ENDPOINTS    | map   | Cluster names and corresponding addresses required for accessing OSS storage services in the environment    | Alibaba Cloud Platform >> Products >> OSS Service >> Bucket Creation Page  | Data structure: {cluster name: endpoint of the cluster}|
+| kms_endpoint         | ALIBABACLOUDSTACK_KMS_ENDPOINT    | string   | Address of the KMS data gateway (legacy path). Equivalent to `endpoints.kmsdata`, while `endpoints.kms` addresses the KMS POP gateway    | Determined by the actual situation                                                       | Deprecated, will be removed in 3.21.0. See **KMS gateway endpoints** below |
+
+### KMS gateway endpoints
+
+The provider serves KMS through the KMS POP gateway when the node provides it, and falls back to the KMS data gateway (legacy path) otherwise. Both addresses are derived from `popgw_domain` by default, so no endpoint configuration is needed in a standard environment.
+
+When you override them in the `endpoints` block, `kms` (KMS POP gateway) and `kmsdata` (KMS data gateway) must be configured together:
+
+- Setting only `kms` is rejected at provider initialization, because the data gateway address would silently fall back to the derived default and split KMS calls (encryption and secret actions use the data gateway, key actions use the POP gateway) across two gateways.
+- Setting only `kmsdata` (or only the deprecated `kms_endpoint`) is accepted and logs a warning: the KMS POP gateway address keeps its derived default.
+
 
 ---
 ### Credential Parameters

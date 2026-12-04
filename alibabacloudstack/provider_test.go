@@ -860,3 +860,28 @@ func InitPreCreateMaxcomputeUser(t *testing.T, username string) (string, string)
 	}
 	return userId, userPk
 }
+
+func TestCheckKmsEndpointPairing(t *testing.T) {
+	cases := []struct {
+		name           string
+		popConfigured  bool
+		dataConfigured bool
+		wantErr        bool
+	}{
+		{"neither set", false, false, false},
+		{"both set", true, true, false},
+		{"only endpoints.kms", true, false, true},
+		{"only endpoints.kmsdata", false, true, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := checkKmsEndpointPairing(c.popConfigured, c.dataConfigured)
+			if (err != nil) != c.wantErr {
+				t.Fatalf("checkKmsEndpointPairing(%v, %v) err = %v, wantErr = %v", c.popConfigured, c.dataConfigured, err, c.wantErr)
+			}
+			if c.wantErr && !strings.Contains(err.Error(), "must be configured together") {
+				t.Fatalf("unexpected error message: %v", err)
+			}
+		})
+	}
+}

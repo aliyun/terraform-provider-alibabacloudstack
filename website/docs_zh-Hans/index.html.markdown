@@ -81,6 +81,17 @@ export ALIBABACLOUDSTACK_POPGW_DOMAIN="xxx.xxx.com"
 | insecure          | ALIBABACLOUDSTACK_INSECURE        | bool     | 访问环境时是否跳过 HTTPS 证书校验          | 根据环境实际情况确定                                                                         | 默认值 `false`<br>仅当 protocol 为 `HTTPS` 时生效                     |
 | proxy             | ALIBABACLOUDSTACK_PROXY           | string   | 访问环境时的代理服务器地址                 | 根据环境实际情况确定                                                                         |                                                                      |
 | oss_endpoints      | ALIBABACLOUDSTACK_OSS_ENDPOINTS    | map   | 访问环境oss存储服务时需要的集群名和对应地址    | 阿里云平台 >> 产品 >> OSS服务 >> Bucket创建页面  | 数据结构：{集群名: 集群对应的服务地址}|
+| kms_endpoint        | ALIBABACLOUDSTACK_KMS_ENDPOINT     | string   | KMS 数据网关（旧路径）地址，等价于 `endpoints.kmsdata`；`endpoints.kms` 表示 KMS POP 网关地址    | 根据环境实际情况确定                                                                         | 已废弃，将在 3.21.0 移除，详见下文 **KMS 网关地址** |
+
+### KMS 网关地址
+
+Provider 在节点提供 KMS POP 网关时通过 POP 网关调用 KMS，否则回落到 KMS 数据网关（旧路径）。两个地址默认都由 `popgw_domain` 推导得出，标准环境无需额外配置。
+
+在 `endpoints` 块中手工指定时，`kms`（KMS POP 网关）与 `kmsdata`（KMS 数据网关）必须成对配置：
+
+- 只配置 `kms` 会在 provider 初始化阶段直接报错：此时数据网关地址会静默回退到推导值，导致 KMS 调用被拆分到两个网关（加密与凭据类接口走数据网关，密钥类接口走 POP 网关）。
+- 只配置 `kmsdata`（或只配置已废弃的 `kms_endpoint`）允许通过，仅输出告警：KMS POP 网关地址继续使用推导值。
+
 
 ---
 

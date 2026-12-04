@@ -1160,6 +1160,22 @@ func getResourcesMap() map[string]*schema.Resource {
 	return new_map
 }
 
+// checkKmsEndpointPairing keeps `endpoints.kms` (KMS POP gateway) from being pinned without a
+// data gateway address, which would silently split KMS calls over two gateways. The reverse
+// direction is only warned about: addressing the data gateway alone is what the deprecated
+// kms_endpoint has always meant. remove in 3.21.0.
+func checkKmsEndpointPairing(popConfigured, dataConfigured bool) error {
+	if popConfigured && !dataConfigured {
+		return fmt.Errorf("`endpoints.kms` (KMS POP gateway) and `endpoints.kmsdata` (KMS data gateway) must be configured together, but `endpoints.kmsdata` is missing: " +
+			"add the KMS data gateway address to `endpoints.kmsdata`, or remove `endpoints.kms` to use the addresses derived from `popgw_domain`")
+	}
+	if dataConfigured && !popConfigured {
+		log.Printf("[WARN] only the KMS data gateway endpoint is configured: the KMS POP gateway address will be derived from `popgw_domain`. " +
+			"If this node serves KMS through a POP gateway on a non-default address, also set `endpoints.kms`. remove in 3.21.0.")
+	}
+	return nil
+}
+
 func providerConfigure(d *schema.ResourceData) (interface{}, error) {
 	var getProviderConfig = func(str string, key string) string {
 		if str == "" {
@@ -1296,7 +1312,9 @@ func providerConfigure(d *schema.ResourceData) (interface{}, error) {
 			}
 		}
 	}
-	kmsEndpoint := d.Get("kms_endpoint").(string)
+	kmsEndpoint := strings.TrimSpace(d.Get("kms_endpoint").(string))
+	kmsPopEndpointSet := false
+	kmsDataEndpointSet := kmsEndpoint != ""
 	if kmsEndpoint != "" {
 		// kms_endpoint historically refers to the KMS data gateway (legacy path),
 		// not the POP gateway. Map to KmsDataCode. remove in 3.21.0.
@@ -1310,11 +1328,21 @@ func providerConfigure(d *schema.ResourceData) (interface{}, error) {
 			endpoints := endpointsSetI.(map[string]interface{})
 			for popcode := range connectivity.PopEndpoints {
 				endpoint := strings.TrimSpace(endpoints[strings.ToLower(string(popcode))].(string))
-				if endpoint != "" {
-					config.Endpoints[popcode] = endpoint
+				if endpoint == "" {
+					continue
 				}
+				switch popcode {
+				case connectivity.KmsCode:
+					kmsPopEndpointSet = true
+				case connectivity.KmsDataCode:
+					kmsDataEndpointSet = true
+				}
+				config.Endpoints[popcode] = endpoint
 			}
 		}
+	}
+	if err := checkKmsEndpointPairing(kmsPopEndpointSet, kmsDataEndpointSet); err != nil {
+		return nil, err
 	}
 	StsEndpoint := d.Get("sts_endpoint").(string)
 	if StsEndpoint != "" {
@@ -1391,7 +1419,8 @@ func init() {
 		"popgw_domain":           "Use this to override the default domain. It's typically used to connect to custom domain.",
 		"client_read_timeout":    "The maximum duration (in milliseconds) for reading a single response from the API server. Default is 60000 ms (60 seconds).",
 		"client_connect_timeout": "The maximum duration (in milliseconds) for establishing a connection to the API server. Default is 60000 ms (60 seconds).",
-		"kmsdata_endpoint":       "The endpoint of KMS data gateway for legacy path (without POP gateway). remove in 3.21.0.",
+		"kms_endpoint":           "The address of the KMS data gateway (legacy path), not the KMS POP gateway. Equivalent to `endpoints.kmsdata`; `endpoints.kms` addresses the KMS POP gateway. remove in 3.21.0.",
+		"kmsdata_endpoint":       "The address of the KMS data gateway (legacy path), used when the node has no KMS POP gateway. Must be configured together with `kms`, which addresses the KMS POP gateway. remove in 3.21.0.",
 	}
 }
 func endpointsSchema() *schema.Schema {
