@@ -39,8 +39,8 @@ const kmsPopApiVersion = "2016-01-20"
 // Secret actions are intentionally missing.
 var kmsPopRegisteredApis = map[string]bool{
 	"CancelKeyDeletion": true, "CreateAlias": true, "CreateKey": true, "CreateKeyVersion": true,
-	"DeleteAlias": true, "DisableKey": true, "DeleteKeyMaterial": true, "DescribeKey": true, "DescribeKeyVersion": true,
-	"DescribeRegions": true, "DescribeService": true, "EnableKey": true, "GetParametersForImport": true,
+	"DeleteAlias": true, "DeleteKeyMaterial": true, "DescribeKey": true, "DescribeKeyVersion": true,
+	"DescribeRegions": true, "DescribeService": true, "DisableKey": true, "EnableKey": true, "GetParametersForImport": true,
 	"GetPublicKey": true, "ImportKeyMaterial": true, "ListAliases": true, "ListAliasesByKeyId": true,
 	"ListKeyVersions": true, "ListKeys": true, "ListResourceTags": true, "ListTags": true,
 	"ReplicateKey": true, "ScheduleKeyDeletion": true, "SetDeletionProtection": true,
