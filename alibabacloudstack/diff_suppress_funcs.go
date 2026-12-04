@@ -285,7 +285,7 @@ func logRetentionPeriodDiffSuppressFunc(k, old, new string, d *schema.ResourceDa
 	if !d.Get("enable_backup_log").(bool) {
 		return true
 	}
-	// 用户未配置该字段，抑制 diff
+	// Suppress the diff when the attribute is absent from the configuration
 	if new == "" {
 		return true
 	}
@@ -298,7 +298,7 @@ func enableBackupLogDiffSuppressFunc(k, old, new string, d *schema.ResourceData)
 	if !d.Get("enable_backup_log").(bool) {
 		return true
 	}
-	// 用户未配置该字段，抑制 diff
+	// Suppress the diff when the attribute is absent from the configuration
 	if new == "" {
 		return true
 	}
