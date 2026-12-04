@@ -1,3 +1,40 @@
+# 3.18.36
+
+## 新增
+
+1. KMS 密钥与别名类编排能力支持走 POP 网关：`alibabacloudstack_kms_key`、`alibabacloudstack_kms_alias` 及 `alibabacloudstack_kms_keys`、`alibabacloudstack_kms_aliases` 数据源会先探测节点的 KMS POP 网关（`kms-pop.{domain}`，强制 HTTPS），可用时改由 POP 网关调用；未部署 POP 网关的节点自动回落原 KMS 数据网关，行为与上一版本一致。加密/解密与凭据类接口（`alibabacloudstack_kms_ciphertext`、`alibabacloudstack_kms_secret` 及 `alibabacloudstack_kms_ciphertexts`、`alibabacloudstack_kms_secrets`）在网关注册表中未开放，始终走 KMS 数据网关
+2. SLS 端点自动解析能力：配置 `popgw_domain` 后，`alibabacloudstack_log_project`、`alibabacloudstack_log_store`、`alibabacloudstack_log_store_index`、`alibabacloudstack_log_clusters` 的控制面端点通过 ListClusters POP API 自动解析，数据面端点按 project 逐个解析，不再必须手工配置 `sls_openapi_endpoint`
+3. `alibabacloudstack_maxcompute_project` 支持 `encryption`、`encrypt_algorithm`（`SM4`/`RC4`/`AES256`/`AESCTR`）、`encryption_key` 字段：创建后通过 UpdateOdpsProjectPropertiesForAscm 下发项目加密配置，支持修改与回读；回读时自动剥离服务端返回的 `KeyId:AliUid` 后缀，仅保留密钥 ID。注意 Provider 固定下发启用标记，加密一旦开启，无法通过 `encryption` 关闭
+4. `alibabacloudstack_log_project` 创建时未指定 `cluster_name` 的自动选择能力：当前地域仅有一个 SLS 集群时自动选用该集群；存在多个集群时报错并列出可选集群名与可用区，提示显式指定
+5. provider `endpoints` 块新增 `kmsdata` 字段用于指定 KMS 数据网关（旧路径）地址；schema 中已声明但此前未生效的 `kms_endpoint` 现已生效，同样指向 KMS 数据网关，两者同时配置时以 `endpoints.kmsdata` 为准（该兼容逻辑将在 3.21.0 移除）
+
+## 修复
+
+1. 修复 `alibabacloudstack_db_backup_policy` 更新时报 `InvalidParameters.Malformed` 的问题：专有云 RDS 不支持 `BackupPolicyMode` 参数，现改为单次 ModifyBackupPolicy 请求下发全部变更属性（此前按数据备份/日志备份策略拆分为两次请求）
+2. 修复 `alibabacloudstack_db_backup_policy` 在未配置 `enable_backup_log`、`log_backup_retention_period` 时 `terraform plan` 持续出现 diff 的问题：配置中未出现该字段时抑制差异
+3. 修复 `alibabacloudstack_edas_k8s_application` 从配置中移除 `intranet_slb_id`/`internet_slb_id` 或对应端口列表后 SLB 解绑失败的问题：现使用绑定关系中实际的 SLB ID 与名称发起解绑，并在 plan 阶段同步清空对应状态字段
+4. 修复 EDAS K8s 集群接口在后端把 `Code` 以字符串返回时被误判为调用失败的问题（影响 `alibabacloudstack_edas_k8s_clusters` 数据源读取与 K8s 应用集群校验）
+5. 修复 `alibabacloudstack_api_gateway_v2_cascade_links` 指定 `ids` 过滤时未按请求的 ID 精确筛选、返回多余级联关联的问题
+6. 修复 `alibabacloudstack_ecs_commands` 的 `name`、`type` 过滤条件不生效的问题（现追加客户端精确匹配），并修复响应缺失 `ParameterNames` 时 Read 触发 panic
+7. 修复 `alibabacloudstack_disks`（`alibabacloudstack_ecs_disks`）在磁盘响应缺失 `Disks`、`Tags` 等节点或字段类型不符时 Read 触发 panic，缺失字段现按空值处理
+8. 修复 `alibabacloudstack_rds_instance_types` 因个别规格记录的 `cpu`、`memory`、`connections`、`storageMin`、`storageMax` 无法转换为整数而导致整个数据源读取失败，现按 0 处理
+9. 修复 `alibabacloudstack_drds_rds_instance` 的 `db_instance_storage` 未正确写入状态（服务端返回 JSON 数字类型），以及创建失败时因 `Message` 类型断言触发 panic
+10. 修复 `alibabacloudstack_polardbx_database` 创建失败时因响应 `Message` 非字符串触发 panic，现透出原始错误内容
+11. 修复 `alibabacloudstack_vpc_vpc` 删除等待未把 `Available` 列为删除期间的合法中间态，导致删除请求发出后 VPC 短暂仍返回 `Available` 时被判定为意外状态、删除直接报错的问题
+12. 修复 KMS 调用链的两处稳定性问题：`NewTeaSDkClient` 在客户端 Headers 未初始化时 panic；`DoTeaRequest` 未解析 `SDKError.Data`，ROA/RPC 请求失败时丢失服务端错误详情
+13. 修复 `alibabacloudstack_log_project` 走旧版 ASAPI 兜底路径时 `ClusterName` 被写入错误的参数位置、导致指定集群不生效的问题
+
+## 变更
+
+1. `alibabacloudstack_db_backup_policy` 的 `high_space_usage_protection` 不再默认下发 `Enable`，改为可选并由服务端返回值回填
+2. **（不兼容）** provider 中 `endpoints { kms }` 的含义由 KMS 数据网关变更为 KMS POP 网关，KMS 数据网关地址改由新增的 `endpoints { kmsdata }`（或已恢复生效的废弃字段 `kms_endpoint`）指定，且两者必须成对配置：只配置 `endpoints { kms }` 而未给出数据网关地址时，provider 初始化直接报错并提示补写 `endpoints.kmsdata` 或移除该项。若放任不管，加密与凭据类调用会静默改用按 `popgw_domain` 推导的数据网关地址，与密钥类调用落在两个不同网关上。存量仅配置 `endpoints { kms }` 的环境升级后需补配 `endpoints { kmsdata }`；只配置数据网关一侧（`endpoints { kmsdata }` 或 `kms_endpoint`）仍然允许，仅输出告警；两者都不配置时地址仍由 `popgw_domain` 自动推导，无需改动
+3. 经由 KMS POP 网关发出的请求统一强制 HTTPS，且不再下发 `Department`、`OrganizationId`、`ResourceGroup`、`ClientToken` 参数；走数据网关的 KMS 请求保持原有形态
+4. `alibabacloudstack_express_connect_virtual_border_router` 的 `physical_connection_id` 增加非空校验，传入空值时在 plan 阶段即报错
+5. `alibabacloudstack_edas_k8s_application` 更新时显式拒绝变更 `namespace`（此前该变更被静默忽略）
+6. 更新 `alibabacloudstack_log_project`、`alibabacloudstack_log_store`、`alibabacloudstack_log_store_index` 的中英文文档，补充 SLS 端点自动解析与显式配置端点的示例
+
+---
+
 # 3.18.35
 
 ## 新增

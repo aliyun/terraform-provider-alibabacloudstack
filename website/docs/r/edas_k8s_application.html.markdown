@@ -162,10 +162,10 @@ The following arguments are supported:
 * `internet_target_port` - (Optional, Deprecated) The public SLB back-end port, also the service port of the application, ranging from 1 to 65535. Deprecated, please use the relevant properties of `internet_service_port_infos`.
 * `internet_slb_port` - (Optional, Deprecated) The public network SLB front-end port, range 1~65535. Deprecated, please use the relevant properties of `internet_service_port_infos`.
 * `internet_slb_protocol` - (Optional, Deprecated) The public network SLB protocol supports TCP, HTTP and HTTPS protocols. Deprecated, please use the relevant properties of `internet_service_port_infos`.
-* `internet_slb_id` - (Optional) Public network SLB ID. If not configured, EDAS will automatically purchase a new SLB for the user. This attribute is also computed.
+* `internet_slb_id` - (Optional) Public network SLB ID. If not configured, EDAS will automatically purchase a new SLB for the user. This attribute is also computed. If you remove it from the configuration, the provider unbinds the internet SLB from the application and the plan clears this attribute.
 * `internet_external_traffic_policy` - (Optional) The internet SLB external traffic policy of the service. Valid values: `Local`, `Cluster`. Default to `Local`.
 * `internet_scheduler` - (Optional) The internet SLB scheduler of the service. Valid values: `rr`, `wrr`. Default to `rr`.
-* `internet_service_port_infos` - (Optional) Internet service port configuration. This attribute is also computed. Conflicts with `internet_target_port`, `internet_slb_port` and `internet_slb_protocol`.
+* `internet_service_port_infos` - (Optional) Internet service port configuration. This attribute is also computed. Conflicts with `internet_target_port`, `internet_slb_port` and `internet_slb_protocol`. If you remove it from the configuration, or set it to an empty list, the provider unbinds the internet SLB from the application and the plan clears this attribute.
   * `port` - (Required) The front-end port of the internet SLB.
   * `protocol` - (Required) The protocol of the internet SLB. Valid values: `TCP`, `HTTP`, `HTTPS`.
   * `target_port` - (Required) The back-end (target) port of the internet SLB.
@@ -173,10 +173,10 @@ The following arguments are supported:
 * `intranet_target_port` - (Optional, Deprecated) The private SLB back-end port, ranging from 1 to 65535. Deprecated, please use the relevant properties of `intranet_service_port_infos`.
 * `intranet_slb_port` - (Optional, Deprecated) The private network SLB front-end port, range 1~65535. Deprecated, please use the relevant properties of `intranet_service_port_infos`.
 * `intranet_slb_protocol` - (Optional, Deprecated) The private network SLB protocol supports TCP, HTTP and HTTPS protocols. Deprecated, please use the relevant properties of `intranet_service_port_infos`.
-* `intranet_slb_id` - (Optional) Private network SLB ID. If not configured, EDAS will automatically purchase a new SLB for the user. This attribute is also computed.
+* `intranet_slb_id` - (Optional) Private network SLB ID. If not configured, EDAS will automatically purchase a new SLB for the user. This attribute is also computed. If you remove it from the configuration, the provider unbinds the intranet SLB from the application and the plan clears this attribute.
 * `intranet_external_traffic_policy` - (Optional) The intranet SLB external traffic policy of the service. Valid values: `Local`, `Cluster`. Default to `Local`.
 * `intranet_scheduler` - (Optional) The intranet SLB scheduler of the service. Valid values: `rr`, `wrr`. Default to `rr`.
-* `intranet_service_port_infos` - (Optional) Intranet service port configuration. This attribute is also computed. Conflicts with `intranet_target_port`, `intranet_slb_port` and `intranet_slb_protocol`.
+* `intranet_service_port_infos` - (Optional) Intranet service port configuration. This attribute is also computed. Conflicts with `intranet_target_port`, `intranet_slb_port` and `intranet_slb_protocol`. If you remove it from the configuration, or set it to an empty list, the provider unbinds the intranet SLB from the application and the plan clears this attribute.
   * `port` - (Required) The front-end port of the intranet SLB.
   * `protocol` - (Required) The protocol of the intranet SLB. Valid values: `TCP`, `HTTP`, `HTTPS`.
   * `target_port` - (Required) The back-end (target) port of the intranet SLB.
@@ -194,7 +194,7 @@ The following arguments are supported:
 * `readiness` - (Optional) Container readiness check. If the check fails, the traffic passing through K8s Service will not be transferred to the container. The format is: `{"failureThreshold": 3,"initialDelaySeconds": 5,"successThreshold": 1,"timeoutSeconds": 1, "httpGet": {"path": "/consumer","port": 8080,"scheme": "HTTP","httpHeaders": [{"name": "test","value": "testvalue"} ]}}`.
 * `nas_id` - (Optional) The ID of the mounted NAS must be in the same region as the cluster. It must have an available mount point creation quota, or its mount point must be on a switch in the VPC. If it is not filled in and the mountDescs field exists, a NAS will be automatically purchased and mounted on the switch in the VPC by default.
 * `mount_descs` - (Optional) Mount configuration description, as a serialized JSON. For example: `[{"nasPath": "/k8s","mountPath": "/mnt"},{"nasPath": "/files","mountPath": "/app/files"}]`. Among them, nasPath refers to the file storage path; mountPath refers to the path mounted in the container. This attribute is also computed.
-* `namespace` - (Optional) The namespace of the K8s cluster, it will determine which K8s namespace your application is deployed in. The default is 'default'. This attribute is also computed.
+* `namespace` - (Optional) The namespace of the K8s cluster, it will determine which K8s namespace your application is deployed in. The default is 'default'. This attribute is also computed. It cannot be changed after the application is created: setting a different value on an existing application makes the update fail instead of moving the application to the new namespace. To run the application in another namespace, you must destroy the resource and create it again.
 * `logical_region_id` - (Optional) The ID corresponding to the EDAS namespace, the non-default namespace must be filled in.
 * `config_mount_descs` - (Optional) Configuring K8s ConfigMap and Secret Mounts, supporting the mounting of ConfigMaps and Secrets to specified container directories. The configuration parameters for ConfigMountDescs are as follows:
   * `name` - (Required) The name of the ConfigMap or Secret.

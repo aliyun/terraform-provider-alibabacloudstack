@@ -163,10 +163,10 @@ resource "alibabacloudstack_edas_k8s_application" "default" {
 * `internet_target_port` - (可选，已废弃) 公网 SLB 后端端口，也是应用的服务端口，范围为 1 到 65535。已废弃，请使用 `internet_service_port_infos` 相关属性。
 * `internet_slb_port` - (可选，已废弃) 公网 SLB 前端端口，范围为 1~65535。已废弃，请使用 `internet_service_port_infos` 相关属性。
 * `internet_slb_protocol` - (可选，已废弃) 公网 SLB 协议，支持 TCP、HTTP 和 HTTPS 协议。已废弃，请使用 `internet_service_port_infos` 相关属性。
-* `internet_slb_id` - (可选) 公网 SLB ID。如果不配置，EDAS 将为用户自动购买一个新的 SLB。此属性同时为可回读属性。
+* `internet_slb_id` - (可选) 公网 SLB ID。如果不配置，EDAS 将为用户自动购买一个新的 SLB。此属性同时为可回读属性。如果将其从配置中移除，Provider 会将公网 SLB 与应用解绑，并且执行计划中会清空此属性。
 * `internet_external_traffic_policy` - (可选) 公网 SLB 外部流量策略。可选值：`Local`、`Cluster`。默认值：`Local`。
 * `internet_scheduler` - (可选) 公网 SLB 调度算法。可选值：`rr`、`wrr`。默认值：`rr`。
-* `internet_service_port_infos` - (可选) 公网 SLB 服务端口配置。此属性同时为可回读属性。与 `internet_target_port`、`internet_slb_port`、`internet_slb_protocol` 互斥。
+* `internet_service_port_infos` - (可选) 公网 SLB 服务端口配置。此属性同时为可回读属性。与 `internet_target_port`、`internet_slb_port`、`internet_slb_protocol` 互斥。如果将其从配置中移除，或设置为空列表，Provider 会将公网 SLB 与应用解绑，并且执行计划中会清空此属性。
   * `port` - (必填) 公网 SLB 前端端口。
   * `protocol` - (必填) 公网 SLB 协议。可选值：`TCP`、`HTTP`、`HTTPS`。
   * `target_port` - (必填) 公网 SLB 后端（目标）端口。
@@ -174,10 +174,10 @@ resource "alibabacloudstack_edas_k8s_application" "default" {
 * `intranet_target_port` - (可选，已废弃) 内网 SLB 后端端口，范围为 1 到 65535。已废弃，请使用 `intranet_service_port_infos` 相关属性。
 * `intranet_slb_port` - (可选，已废弃) 内网 SLB 前端端口，范围为 1~65535。已废弃，请使用 `intranet_service_port_infos` 相关属性。
 * `intranet_slb_protocol` - (可选，已废弃) 内网 SLB 协议，支持 TCP、HTTP 和 HTTPS 协议。已废弃，请使用 `intranet_service_port_infos` 相关属性。
-* `intranet_slb_id` - (可选) 内网 SLB ID。如果不配置，EDAS 将为用户自动购买一个新的 SLB。此属性同时为可回读属性。
+* `intranet_slb_id` - (可选) 内网 SLB ID。如果不配置，EDAS 将为用户自动购买一个新的 SLB。此属性同时为可回读属性。如果将其从配置中移除，Provider 会将内网 SLB 与应用解绑，并且执行计划中会清空此属性。
 * `intranet_external_traffic_policy` - (可选) 内网 SLB 外部流量策略。可选值：`Local`、`Cluster`。默认值：`Local`。
 * `intranet_scheduler` - (可选) 内网 SLB 调度算法。可选值：`rr`、`wrr`。默认值：`rr`。
-* `intranet_service_port_infos` - (可选) 内网 SLB 服务端口配置。此属性同时为可回读属性。与 `intranet_target_port`、`intranet_slb_port`、`intranet_slb_protocol` 互斥。
+* `intranet_service_port_infos` - (可选) 内网 SLB 服务端口配置。此属性同时为可回读属性。与 `intranet_target_port`、`intranet_slb_port`、`intranet_slb_protocol` 互斥。如果将其从配置中移除，或设置为空列表，Provider 会将内网 SLB 与应用解绑，并且执行计划中会清空此属性。
   * `port` - (必填) 内网 SLB 前端端口。
   * `protocol` - (必填) 内网 SLB 协议。可选值：`TCP`、`HTTP`、`HTTPS`。
   * `target_port` - (必填) 内网 SLB 后端（目标）端口。
@@ -195,7 +195,7 @@ resource "alibabacloudstack_edas_k8s_application" "default" {
 * `readiness` - (可选) 容器服务状态检查（readiness probe）。如果检查失败，通过 K8s Service 的流量将不会转移到容器。格式如下：`{"failureThreshold": 3,"initialDelaySeconds": 5,"successThreshold": 1,"timeoutSeconds": 1, "httpGet": {"path": "/consumer","port": 8080,"scheme": "HTTP","httpHeaders": [{"name": "test","value": "testvalue"} ]}}`。
 * `nas_id` - (可选) 挂载的 NAS 必须与集群在同一地域。必须有可用的挂载点创建配额，或者其挂载点必须在 VPC 的交换机上。如果不填写且 mountDescs 字段存在，默认会自动购买 NAS 并挂载到 VPC 的交换机上。
 * `mount_descs` - (可选) 挂载配置描述，作为序列化的 JSON。例如：`[{"nasPath": "/k8s","mountPath": "/mnt"},{"nasPath": "/files","mountPath": "/app/files"}]`。其中，nasPath 表示文件存储路径；mountPath 表示容器内的挂载路径。此属性同时为可回读属性。
-* `namespace` - (可选) K8s 集群的命名空间，它将决定您的应用程序部署在哪一个 K8s 命名空间中。默认为 'default'。此属性同时为可回读属性。
+* `namespace` - (可选) K8s 集群的命名空间，它将决定您的应用程序部署在哪一个 K8s 命名空间中。默认为 'default'。此属性同时为可回读属性。应用程序创建后不可修改：在已存在的应用上将其设置为不同的值会导致更新失败，应用不会被迁移到新的命名空间。如需将应用部署到其他命名空间，必须销毁该资源后重新创建。
 * `logical_region_id` - (可选) EDAS 命名空间对应的 ID，非默认命名空间必须填写。
 * `config_mount_descs` - (可选) 配置 K8s ConfigMap 和 Secret 挂载，支持将 ConfigMaps 和 Secrets 挂载到指定的容器目录。ConfigMountDescs 的配置参数如下：
   * `name` - (必填) ConfigMap 或 Secret 的名称。

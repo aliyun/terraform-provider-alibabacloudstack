@@ -49,6 +49,28 @@ resource "alibabacloudstack_maxcompute_project" "default" {
 }
 ```
 
+### 开启项目加密
+
+```terraform
+resource "alibabacloudstack_kms_key" "default" {
+  description            = "key for maxcompute project encryption"
+  pending_window_in_days = 7
+  key_state              = "Enabled"
+}
+
+# alibabacloudstack_maxcompute_cu.default 为上方基础用法示例中创建的 CU。
+resource "alibabacloudstack_maxcompute_project" "encrypted" {
+  name              = "tf_maxcompute_project_enc"
+  account           = ""
+  account_pk        = ""
+  quota_id          = "${alibabacloudstack_maxcompute_cu.default.id}"
+  disk              = "50"
+  encryption        = true
+  encrypt_algorithm = "AES256"
+  encryption_key    = "${alibabacloudstack_kms_key.default.id}"
+}
+```
+
 ## 参数说明
 
 以下参数被支持：
@@ -61,6 +83,9 @@ resource "alibabacloudstack_maxcompute_project" "default" {
 * `vpc_ids` - （可选）MaxCompute 项目的 VPC ID 列表。
 * `core_arch` - （可选）MaxCompute 项目的核心架构。
 * `cpu_type` - （可选）MaxCompute 项目的 CPU 类型。
+* `encryption` - （可选）是否开启 MaxCompute 项目加密。置为 `true` 时，Provider 会在项目创建完成后通过 `UpdateOdpsProjectPropertiesForAscm` 接口下发加密配置；当 `encryption`、`encrypt_algorithm`、`encryption_key` 任一字段发生变更时会重新下发。Provider 固定下发启用标记，因此加密一旦开启，无法通过该字段关闭。
+* `encrypt_algorithm` - （可选）MaxCompute 项目的加密算法。可选值：`SM4`、`RC4`、`AES256`、`AESCTR`。
+* `encryption_key` - （可选）MaxCompute 项目加密使用的密钥 ID，例如 `alibabacloudstack_kms_key` 资源的 `id`。服务端以 `KeyId:AliUid` 形式返回该密钥，状态中仅保留 `KeyId` 部分。
 
 ## 属性说明
 

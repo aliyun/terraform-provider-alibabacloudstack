@@ -47,6 +47,29 @@ resource "alibabacloudstack_maxcompute_project" "default" {
   disk = "50"
 }
 ```
+
+Project Encryption Usage
+
+```terraform
+resource "alibabacloudstack_kms_key" "default" {
+  description            = "key for maxcompute project encryption"
+  pending_window_in_days = 7
+  key_state              = "Enabled"
+}
+
+# alibabacloudstack_maxcompute_cu.default is the cu created in the Basic Usage example above.
+resource "alibabacloudstack_maxcompute_project" "encrypted" {
+  name              = "tf_maxcompute_project_enc"
+  account           = ""
+  account_pk        = ""
+  quota_id          = "${alibabacloudstack_maxcompute_cu.default.id}"
+  disk              = "50"
+  encryption        = true
+  encrypt_algorithm = "AES256"
+  encryption_key    = "${alibabacloudstack_kms_key.default.id}"
+}
+```
+
 ## Argument Reference
 
 The following arguments are supported:
@@ -59,6 +82,9 @@ The following arguments are supported:
 * `vpc_ids` - (Optional) The vpc ids of the maxcompute project.
 * `core_arch` - (Optional) The core arch of the maxcompute project.
 * `cpu_type` - (Optional) The cpu type of the maxcompute project.
+* `encryption` - (Optional) Specifies whether to enable project encryption of the maxcompute project. When it is set to `true`, the provider submits the encryption configuration through the `UpdateOdpsProjectPropertiesForAscm` API after the project is created, and submits it again when `encryption`, `encrypt_algorithm` or `encryption_key` changes. The provider always submits the enable flag as `true`, so encryption cannot be turned off through this attribute once it has been enabled.
+* `encrypt_algorithm` - (Optional) The encryption algorithm of the maxcompute project. Valid values: `SM4`, `RC4`, `AES256`, `AESCTR`.
+* `encryption_key` - (Optional) The ID of the key used to encrypt the maxcompute project, such as the `id` of an `alibabacloudstack_kms_key` resource. The service reports the key in the `KeyId:AliUid` form and only the `KeyId` part is kept in the state.
 
 ## Attributes Reference
 

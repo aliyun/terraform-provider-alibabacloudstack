@@ -1,3 +1,40 @@
+# 3.18.36
+
+## Added
+
+1. KMS key and alias orchestration can now be served through the KMS POP gateway: `alibabacloudstack_kms_key`, `alibabacloudstack_kms_alias` and the `alibabacloudstack_kms_keys`, `alibabacloudstack_kms_aliases` data sources probe the node's KMS POP gateway (`kms-pop.{domain}`, HTTPS enforced) first and route their calls through it when available; nodes without the POP gateway fall back to the existing KMS data gateway with unchanged behaviour. Encryption, decryption and secret actions (`alibabacloudstack_kms_ciphertext`, `alibabacloudstack_kms_secret` and the `alibabacloudstack_kms_ciphertexts`, `alibabacloudstack_kms_secrets` data sources) are not opened on the gateway registry and therefore always keep using the KMS data gateway
+2. Automatic SLS endpoint resolution: once `popgw_domain` is configured, the control-plane endpoints of `alibabacloudstack_log_project`, `alibabacloudstack_log_store`, `alibabacloudstack_log_store_index` and `alibabacloudstack_log_clusters` are resolved through the ListClusters POP API and the data-plane endpoint is resolved per project, so `sls_openapi_endpoint` no longer has to be configured manually
+3. `alibabacloudstack_maxcompute_project` now supports the `encryption`, `encrypt_algorithm` (`SM4`/`RC4`/`AES256`/`AESCTR`) and `encryption_key` fields: the project encryption configuration is applied through UpdateOdpsProjectPropertiesForAscm after creation and can be updated and read back; the `KeyId:AliUid` suffix returned by the service is stripped so that `encryption_key` keeps only the key ID. Note that the provider always submits the enable flag as `true`, so encryption cannot be turned off through `encryption` once it has been enabled
+4. `alibabacloudstack_log_project` now selects the SLS cluster automatically on creation when `cluster_name` is omitted: the single cluster in the region is used when there is only one, and when several exist the create fails with an error listing the available cluster names and zones
+5. The provider `endpoints` block gains the `kmsdata` attribute for the KMS data gateway (legacy path) address, and the `kms_endpoint` attribute, which was declared but never read, now takes effect for the same gateway; when both are set, `endpoints.kmsdata` wins (this compatibility mapping will be removed in 3.21.0)
+
+## Fixed
+
+1. Fixed `alibabacloudstack_db_backup_policy` updates failing with `InvalidParameters.Malformed`: ApsaraStack RDS does not support the `BackupPolicyMode` parameter, so all changed attributes are now sent in a single ModifyBackupPolicy request (previously split into separate data-backup and log-backup requests)
+2. Fixed the perpetual `terraform plan` diff of `alibabacloudstack_db_backup_policy` when `enable_backup_log` or `log_backup_retention_period` is not configured: the diff is now suppressed when the attribute is absent from the configuration
+3. Fixed `alibabacloudstack_edas_k8s_application` failing to unbind SLBs after `intranet_slb_id`/`internet_slb_id` (or the corresponding port list) is removed from the configuration: the unbind now uses the SLB ID and name from the actual binding, and the state attributes are cleared during planning
+4. Fixed EDAS K8s cluster calls being reported as failures when the backend returns `Code` as a string (affects `alibabacloudstack_edas_k8s_clusters` reads and the cluster check of K8s applications)
+5. Fixed `alibabacloudstack_api_gateway_v2_cascade_links` returning extra cascade links when the `ids` filter is set, because the requested IDs were not applied as the filter
+6. Fixed the `name` and `type` filters of `alibabacloudstack_ecs_commands` being ignored (an exact client-side match is now applied), and the Read panic when the response has no `ParameterNames`
+7. Fixed `alibabacloudstack_disks` (`alibabacloudstack_ecs_disks`) panicking on Read when the disk response is missing the `Disks`/`Tags` nodes or an attribute has an unexpected type; missing attributes are now treated as empty values
+8. Fixed the whole `alibabacloudstack_rds_instance_types` data source failing when a single returned class has a non-numeric `cpu`, `memory`, `connections`, `storageMin` or `storageMax` value; such values now fall back to 0
+9. Fixed `alibabacloudstack_drds_rds_instance` not storing `db_instance_storage` correctly (the service returns it as a JSON number) and panicking on a failed create because of an unchecked `Message` type assertion
+10. Fixed `alibabacloudstack_polardbx_database` panicking on a failed create when the response `Message` is not a string; the original error content is now surfaced
+11. Fixed `alibabacloudstack_vpc_vpc` deletion aborting with an unexpected-state error: the delete waiter now accepts `Available` as a valid transitional state, so a VPC that the service still reports as `Available` right after the delete request no longer fails the wait
+12. Fixed two stability issues on the KMS call path: `NewTeaSDkClient` panicking when the client headers are not initialised, and `DoTeaRequest` not parsing `SDKError.Data`, which dropped the server-side error details of failed ROA/RPC requests
+13. Fixed `alibabacloudstack_log_project` ignoring `cluster_name` on the deprecated ASAPI fallback path, where the value was written to the wrong parameter container
+
+## Changes
+
+1. The `high_space_usage_protection` attribute of `alibabacloudstack_db_backup_policy` no longer sends `Enable` by default; it is now optional and populated from the service response
+2. **(Incompatible)** The `endpoints { kms }` attribute of the provider now means the KMS POP gateway, while the KMS data gateway is addressed by the new `endpoints { kmsdata }` attribute (or by the deprecated `kms_endpoint`, which now takes effect), and the two must be configured together: setting `endpoints { kms }` without a data gateway address now fails at provider initialization with a message telling you to add `endpoints.kmsdata` or to remove the override; otherwise encryption and secret calls would silently use the data gateway address derived from `popgw_domain` and end up on a different gateway from key calls. Existing configurations that set only `endpoints { kms }` must add `endpoints { kmsdata }`; configurations that set only the data gateway side (`endpoints { kmsdata }` or `kms_endpoint`) remain supported and log a warning; configurations that set neither keep using the derived addresses and need no change
+3. Calls sent to the KMS POP gateway now always use HTTPS and no longer send the `Department`, `OrganizationId`, `ResourceGroup` and `ClientToken` parameters; requests sent to the KMS data gateway keep their previous shape
+4. `alibabacloudstack_express_connect_virtual_border_router` validates that `physical_connection_id` is not empty, which now fails at plan time
+5. `alibabacloudstack_edas_k8s_application` now explicitly rejects changing `namespace` on update (the change was previously ignored silently)
+6. Updated the `alibabacloudstack_log_project`, `alibabacloudstack_log_store` and `alibabacloudstack_log_store_index` documentation with examples for automatic SLS endpoint resolution and for configuring the endpoints explicitly
+
+---
+
 # 3.18.35
 
 ## Added
