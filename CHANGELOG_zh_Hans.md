@@ -11,7 +11,7 @@
 ## 修复
 
 1. 修复 `alibabacloudstack_db_backup_policy` 更新时报 `InvalidParameters.Malformed` 的问题：专有云 RDS 不支持 `BackupPolicyMode` 参数，现改为单次 ModifyBackupPolicy 请求下发全部变更属性（此前按数据备份/日志备份策略拆分为两次请求）
-2. 修复 `alibabacloudstack_db_backup_policy` 在未配置 `enable_backup_log`、`log_backup_retention_period` 时 `terraform plan` 持续出现 diff 的问题：配置中未出现该字段时抑制差异
+2. 修复 `alibabacloudstack_db_backup_policy` 持续出现 diff 的问题：日志备份未开启（`enable_backup_log` 未配置或为 `false`）时，`log_backup_retention_period`、`local_log_retention_hours`、`local_log_retention_space`、`high_space_usage_protection`、`archive_backup_retention_period`、`archive_backup_keep_count`、`archive_backup_keep_policy` 的差异一律被抑制；除 `archive_backup_retention_period` 外，这些字段在配置中缺省时同样不再产生差异
 3. 修复 `alibabacloudstack_edas_k8s_application` 从配置中移除 `intranet_slb_id`/`internet_slb_id` 或对应端口列表后 SLB 解绑失败的问题：现使用绑定关系中实际的 SLB ID 与名称发起解绑，并在 plan 阶段同步清空对应状态字段
 4. 修复 EDAS K8s 集群接口在后端把 `Code` 以字符串返回时被误判为调用失败的问题（影响 `alibabacloudstack_edas_k8s_clusters` 数据源读取与 K8s 应用集群校验）
 5. 修复 `alibabacloudstack_api_gateway_v2_cascade_links` 指定 `ids` 过滤时未按请求的 ID 精确筛选、返回多余级联关联的问题
@@ -27,11 +27,10 @@
 ## 变更
 
 1. `alibabacloudstack_db_backup_policy` 的 `high_space_usage_protection` 不再默认下发 `Enable`，改为可选并由服务端返回值回填
-2. **（不兼容）** provider 中 `endpoints { kms }` 的含义由 KMS 数据网关变更为 KMS POP 网关，KMS 数据网关地址改由新增的 `endpoints { kmsdata }`（或已恢复生效的废弃字段 `kms_endpoint`）指定，且两者必须成对配置：只配置 `endpoints { kms }` 而未给出数据网关地址时，provider 初始化直接报错并提示补写 `endpoints.kmsdata` 或移除该项。若放任不管，加密与凭据类调用会静默改用按 `popgw_domain` 推导的数据网关地址，与密钥类调用落在两个不同网关上。存量仅配置 `endpoints { kms }` 的环境升级后需补配 `endpoints { kmsdata }`；只配置数据网关一侧（`endpoints { kmsdata }` 或 `kms_endpoint`）仍然允许，仅输出告警；两者都不配置时地址仍由 `popgw_domain` 自动推导，无需改动
+2. **（不兼容）** provider 中 `endpoints { kms }` 的含义由 KMS 数据网关变更为 KMS POP 网关，KMS 数据网关地址改由新增的 `endpoints { kmsdata }`（或已恢复生效的废弃字段 `kms_endpoint`）指定。只填 `endpoints.kms` 而不给数据网关地址时，加密与凭据类调用会静默改用按 `popgw_domain` 推导的地址、与密钥类调用落在两个不同网关上，因此这种配置现在会在 provider 初始化阶段直接报错，提示补写 `endpoints.kmsdata` 或移除该项。存量仅配置 `endpoints { kms }` 的环境升级后需补配 `endpoints { kmsdata }`；只配置数据网关一侧仍然允许，仅输出告警；两者都不配置时地址仍由 `popgw_domain` 自动推导，无需改动
 3. 经由 KMS POP 网关发出的请求统一强制 HTTPS，且不再下发 `Department`、`OrganizationId`、`ResourceGroup`、`ClientToken` 参数；走数据网关的 KMS 请求保持原有形态
 4. `alibabacloudstack_express_connect_virtual_border_router` 的 `physical_connection_id` 增加非空校验，传入空值时在 plan 阶段即报错
 5. `alibabacloudstack_edas_k8s_application` 更新时显式拒绝变更 `namespace`（此前该变更被静默忽略）
-6. 更新 `alibabacloudstack_log_project`、`alibabacloudstack_log_store`、`alibabacloudstack_log_store_index` 的中英文文档，补充 SLS 端点自动解析与显式配置端点的示例
 
 ---
 

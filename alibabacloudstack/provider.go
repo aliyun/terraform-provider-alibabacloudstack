@@ -1420,7 +1420,7 @@ func init() {
 		"client_read_timeout":    "The maximum duration (in milliseconds) for reading a single response from the API server. Default is 60000 ms (60 seconds).",
 		"client_connect_timeout": "The maximum duration (in milliseconds) for establishing a connection to the API server. Default is 60000 ms (60 seconds).",
 		"kms_endpoint":           "The address of the KMS POP gateway. Must be configured together with `kmsdata`, which addresses the KMS data gateway (legacy path); when only `kmsdata` is set, this address is derived from `popgw_domain`. remove in 3.21.0.",
-		"kmsdata_endpoint":       "The address of the KMS data gateway (legacy path), used for encryption, decryption and secret actions and on nodes without a KMS POP gateway. Required when `kms` is set. remove in 3.21.0.",
+		"kmsdata_endpoint":       "The address of the KMS data gateway (legacy path), used for encryption, decryption and secret actions and on nodes without a KMS POP gateway. Required when `endpoints.kms` is set. remove in 3.21.0.",
 	}
 }
 func endpointsSchema() *schema.Schema {

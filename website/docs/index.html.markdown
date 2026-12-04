@@ -89,10 +89,10 @@ export ALIBABACLOUDSTACK_POPGW_DOMAIN="xxx.xxx.com"
 
 The provider serves KMS through the KMS POP gateway when the node provides it, and falls back to the KMS data gateway (legacy path) otherwise. Both addresses are derived from `popgw_domain` by default, so no endpoint configuration is needed in a standard environment.
 
-When you override them in the `endpoints` block, `kms` (KMS POP gateway) and `kmsdata` (KMS data gateway) must be configured together:
+When you override them in the `endpoints` block, `endpoints.kms` (KMS POP gateway) requires a data gateway address, given by `endpoints.kmsdata` or by the deprecated `kms_endpoint`:
 
-- Setting only `kms` is rejected at provider initialization, because the data gateway address would silently fall back to the derived default and split KMS calls (encryption and secret actions use the data gateway, key actions use the POP gateway) across two gateways.
-- Setting only `kmsdata` (or only the deprecated `kms_endpoint`) is accepted and logs a warning: the KMS POP gateway address keeps its derived default.
+- Setting only `endpoints.kms` is rejected at provider initialization, because the data gateway address would silently fall back to the derived default and split KMS calls (encryption and secret actions use the data gateway, key actions use the POP gateway) across two gateways.
+- Setting only the data gateway side (`endpoints.kmsdata`, or the deprecated `kms_endpoint`) is accepted and logs a warning: the KMS POP gateway address keeps its derived default.
 
 
 ---

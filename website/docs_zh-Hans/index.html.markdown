@@ -87,10 +87,10 @@ export ALIBABACLOUDSTACK_POPGW_DOMAIN="xxx.xxx.com"
 
 Provider 在节点提供 KMS POP 网关时通过 POP 网关调用 KMS，否则回落到 KMS 数据网关（旧路径）。两个地址默认都由 `popgw_domain` 推导得出，标准环境无需额外配置。
 
-在 `endpoints` 块中手工指定时，`kms`（KMS POP 网关）与 `kmsdata`（KMS 数据网关）必须成对配置：
+在 `endpoints` 块中手工指定时，`endpoints.kms`（KMS POP 网关）要求同时给出数据网关地址，即 `endpoints.kmsdata` 或已废弃的 `kms_endpoint`：
 
-- 只配置 `kms` 会在 provider 初始化阶段直接报错：此时数据网关地址会静默回退到推导值，导致 KMS 调用被拆分到两个网关（加密与凭据类接口走数据网关，密钥类接口走 POP 网关）。
-- 只配置 `kmsdata`（或只配置已废弃的 `kms_endpoint`）允许通过，仅输出告警：KMS POP 网关地址继续使用推导值。
+- 只配置 `endpoints.kms` 会在 provider 初始化阶段直接报错：此时数据网关地址会静默回退到推导值，导致 KMS 调用被拆分到两个网关（加密与凭据类接口走数据网关，密钥类接口走 POP 网关）。
+- 只配置数据网关一侧（`endpoints.kmsdata` 或已废弃的 `kms_endpoint`）允许通过，仅输出告警：KMS POP 网关地址继续使用推导值。
 
 
 ---
