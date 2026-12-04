@@ -885,3 +885,20 @@ func TestCheckKmsEndpointPairing(t *testing.T) {
 		})
 	}
 }
+
+// endpointsSchema builds its keys from the popcode, so endpoints.kms reads
+// descriptions["kms_endpoint"], which is also the key of the deprecated top-level
+// kms_endpoint argument. The two address different gateways, so the top-level argument
+// must keep its own key.
+func TestKmsEndpointDescriptionsAreNotShared(t *testing.T) {
+	endpoints := endpointsSchema().Elem.(*schema.Resource).Schema
+	if desc := endpoints["kms"].Description; !strings.HasPrefix(desc, "The address of the KMS POP gateway") {
+		t.Errorf("endpoints.kms must describe the POP gateway first, got %q", desc)
+	}
+	if desc := endpoints["kmsdata"].Description; !strings.HasPrefix(desc, "The address of the KMS data gateway") || strings.Contains(desc, "Must be configured together with `kms`") {
+		t.Errorf("endpoints.kmsdata must describe the data gateway first and not overstate the pairing rule, got %q", desc)
+	}
+	if desc := Provider().Schema["kms_endpoint"].Description; !strings.HasPrefix(desc, "Deprecated alias of `endpoints.kmsdata`") {
+		t.Errorf("top-level kms_endpoint must point at the data gateway and to endpoints.kmsdata, got %q", desc)
+	}
+}
