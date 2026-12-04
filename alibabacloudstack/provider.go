@@ -1171,7 +1171,7 @@ func checkKmsEndpointPairing(popConfigured, dataConfigured bool) error {
 	}
 	if dataConfigured && !popConfigured {
 		log.Printf("[WARN] only the KMS data gateway endpoint is configured: the KMS POP gateway address will be derived from `popgw_domain`. " +
-			"If this node serves KMS through a POP gateway on a non-default address, also set `endpoints.kms`. remove in 3.21.0.")
+			"If this node serves KMS through a POP gateway on a non-default address, also set `endpoints.kms`.")
 	}
 	return nil
 }
