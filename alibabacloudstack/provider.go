@@ -218,8 +218,8 @@ func Provider() *schema.Provider {
 				Type:        schema.TypeString,
 				Optional:    true,
 				DefaultFunc: schema.EnvDefaultFunc("ALIBABACLOUDSTACK_KMS_ENDPOINT", nil),
-				Description: descriptions["kms_legacy_endpoint"],
-				Deprecated:  "Use `endpoints { kmsdata = ... }` instead; this attribute addresses the KMS data gateway (legacy path). remove in 3.21.0",
+				Description: descriptions["kmsdata_endpoint"],
+				Deprecated:  "Use `endpoints { kmsdata = ... }` instead; this attribute addresses the KMS data gateway (legacy path), not the KMS POP gateway. remove in 3.21.0",
 			},
 			"asapi_endpoint": {
 				Type:        schema.TypeString,
@@ -1421,7 +1421,6 @@ func init() {
 		"client_connect_timeout": "The maximum duration (in milliseconds) for establishing a connection to the API server. Default is 60000 ms (60 seconds).",
 		"kms_endpoint":           "The address of the KMS POP gateway. Must be configured together with `kmsdata`, which addresses the KMS data gateway (legacy path); when only `kmsdata` is set, this address is derived from `popgw_domain`. remove in 3.21.0.",
 		"kmsdata_endpoint":       "The address of the KMS data gateway (legacy path), used for encryption, decryption and secret actions and on nodes without a KMS POP gateway. Required when `kms` is set. remove in 3.21.0.",
-		"kms_legacy_endpoint":    "Deprecated alias of `endpoints.kmsdata`: the address of the KMS data gateway (legacy path), not the KMS POP gateway. Use `endpoints { kmsdata = ... }` instead. remove in 3.21.0.",
 	}
 }
 func endpointsSchema() *schema.Schema {
