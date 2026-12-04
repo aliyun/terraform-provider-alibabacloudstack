@@ -39,7 +39,7 @@ const kmsPopApiVersion = "2016-01-20"
 // Secret actions are intentionally missing.
 var kmsPopRegisteredApis = map[string]bool{
 	"CancelKeyDeletion": true, "CreateAlias": true, "CreateKey": true, "CreateKeyVersion": true,
-	"DeleteAlias": true, "DeleteKeyMaterial": true, "DescribeKey": true, "DescribeKeyVersion": true,
+	"DeleteAlias": true, "DisableKey": true, "DeleteKeyMaterial": true, "DescribeKey": true, "DescribeKeyVersion": true,
 	"DescribeRegions": true, "DescribeService": true, "EnableKey": true, "GetParametersForImport": true,
 	"GetPublicKey": true, "ImportKeyMaterial": true, "ListAliases": true, "ListAliasesByKeyId": true,
 	"ListKeyVersions": true, "ListKeys": true, "ListResourceTags": true, "ListTags": true,
@@ -308,7 +308,7 @@ func flattenKmsDescribeKeyVersionResponse(response map[string]interface{}) kms.D
 // ---------------------------------------------------------------------------
 
 func (s *KmsService) describeKmsKeyRaw(id string) (object kms.KeyMetadata, err error) {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("DescribeKey") {
 		log.Printf("[DEBUG] KmsService.DescribeKmsKey: using POP gateway path")
 		request := map[string]interface{}{
 			"KeyId": id,
@@ -519,7 +519,7 @@ func (s *KmsService) Decrypt2(ciphertextBlob string, encryptionContext map[strin
 }
 
 func (s *KmsService) DescribeKmsSecret(id string) (object kms.DescribeSecretResponse, err error) {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("DescribeSecret") {
 		log.Printf("[DEBUG] KmsService.DescribeKmsSecret: using POP gateway path")
 		request := map[string]interface{}{
 			"SecretName": id,
@@ -564,7 +564,7 @@ func (s *KmsService) DescribeKmsSecret(id string) (object kms.DescribeSecretResp
 }
 
 func (s *KmsService) GetSecretValue(id string) (object kms.GetSecretValueResponse, err error) {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("GetSecretValue") {
 		log.Printf("[DEBUG] KmsService.GetSecretValue: using POP gateway path")
 		request := map[string]interface{}{
 			"SecretName": id,
@@ -621,7 +621,7 @@ func (s *KmsService) setResourceTags(d *schema.ResourceData, resourceType string
 	}
 
 	if len(removed) > 0 {
-		if s.client.ShouldUseKmsPopGateway() {
+		if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("UntagResource") {
 			log.Printf("[DEBUG] KmsService.setResourceTags: using POP gateway path")
 			request := map[string]interface{}{
 				"TagKeys": string(mustJsonMarshal(removed)),
@@ -665,7 +665,7 @@ func (s *KmsService) setResourceTags(d *schema.ResourceData, resourceType string
 		}
 	}
 	if len(added) > 0 {
-		if s.client.ShouldUseKmsPopGateway() {
+		if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("TagResource") {
 			log.Printf("[DEBUG] KmsService.setResourceTags: using POP gateway path")
 			request := map[string]interface{}{
 				"Tags": string(mustJsonMarshal(added)),
@@ -717,7 +717,7 @@ func mustJsonMarshal(v interface{}) []byte {
 }
 
 func (s *KmsService) DescribeKmsAlias(id string) (object kms.KeyMetadata, err error) {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("DescribeKey") {
 		log.Printf("[DEBUG] KmsService.DescribeKmsAlias: using POP gateway path")
 		request := map[string]interface{}{
 			"KeyId": id,
@@ -765,7 +765,7 @@ func (s *KmsService) DescribeKmsKeyVersion(id string) (object kms.DescribeKeyVer
 		err = errmsgs.WrapError(err)
 		return
 	}
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("DescribeKeyVersion") {
 		log.Printf("[DEBUG] KmsService.DescribeKmsKeyVersion: using POP gateway path")
 		request := map[string]interface{}{
 			"KeyId":        parts[0],
@@ -806,7 +806,7 @@ func (s *KmsService) DescribeKmsKeyVersion(id string) (object kms.DescribeKeyVer
 // ---------------------------------------------------------------------------
 
 func (s *KmsService) CreateKmsKey(request map[string]interface{}) (*kms.KeyMetadata, error) {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("CreateKey") {
 		log.Printf("[DEBUG] KmsService.CreateKmsKey: using POP gateway path")
 		response, err := s.client.DoTeaRequest("POST", "Kms", "2016-01-20", "CreateKey", "", nil, nil, request)
 		if err != nil {
@@ -856,7 +856,7 @@ func (s *KmsService) CreateKmsKey(request map[string]interface{}) (*kms.KeyMetad
 }
 
 func (s *KmsService) DisableKmsKey(keyId string) error {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("DisableKey") {
 		log.Printf("[DEBUG] KmsService.DisableKmsKey: using POP gateway path")
 		request := map[string]interface{}{"KeyId": keyId}
 		_, err := s.client.DoTeaRequest("POST", "Kms", "2016-01-20", "DisableKey", "", nil, nil, request)
@@ -886,7 +886,7 @@ func (s *KmsService) DisableKmsKey(keyId string) error {
 }
 
 func (s *KmsService) EnableKmsKey(keyId string) error {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("EnableKey") {
 		log.Printf("[DEBUG] KmsService.EnableKmsKey: using POP gateway path")
 		request := map[string]interface{}{"KeyId": keyId}
 		_, err := s.client.DoTeaRequest("POST", "Kms", "2016-01-20", "EnableKey", "", nil, nil, request)
@@ -916,7 +916,7 @@ func (s *KmsService) EnableKmsKey(keyId string) error {
 }
 
 func (s *KmsService) UpdateKmsKeyDescription(keyId, description string) error {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("UpdateKeyDescription") {
 		log.Printf("[DEBUG] KmsService.UpdateKmsKeyDescription: using POP gateway path")
 		request := map[string]interface{}{
 			"KeyId":       keyId,
@@ -950,7 +950,7 @@ func (s *KmsService) UpdateKmsKeyDescription(keyId, description string) error {
 }
 
 func (s *KmsService) UpdateKmsKeyRotationPolicy(keyId string, enableAutoRotation bool, rotationInterval string) error {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("UpdateRotationPolicy") {
 		log.Printf("[DEBUG] KmsService.UpdateKmsKeyRotationPolicy: using POP gateway path")
 		request := map[string]interface{}{
 			"KeyId":                   keyId,
@@ -986,7 +986,7 @@ func (s *KmsService) UpdateKmsKeyRotationPolicy(keyId string, enableAutoRotation
 }
 
 func (s *KmsService) ScheduleKmsKeyDeletion(keyId string, pendingWindowInDays int) error {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("ScheduleKeyDeletion") {
 		log.Printf("[DEBUG] KmsService.ScheduleKmsKeyDeletion: using POP gateway path")
 		request := map[string]interface{}{
 			"KeyId":               keyId,
@@ -1020,7 +1020,7 @@ func (s *KmsService) ScheduleKmsKeyDeletion(keyId string, pendingWindowInDays in
 }
 
 func (s *KmsService) CreateKmsAlias(aliasName, keyId string) error {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("CreateAlias") {
 		log.Printf("[DEBUG] KmsService.CreateKmsAlias: using POP gateway path")
 		request := map[string]interface{}{
 			"AliasName": aliasName,
@@ -1054,7 +1054,7 @@ func (s *KmsService) CreateKmsAlias(aliasName, keyId string) error {
 }
 
 func (s *KmsService) UpdateKmsAlias(aliasName, keyId string) error {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("UpdateAlias") {
 		log.Printf("[DEBUG] KmsService.UpdateKmsAlias: using POP gateway path")
 		request := map[string]interface{}{
 			"AliasName": aliasName,
@@ -1088,7 +1088,7 @@ func (s *KmsService) UpdateKmsAlias(aliasName, keyId string) error {
 }
 
 func (s *KmsService) DeleteKmsAlias(aliasName string) error {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("DeleteAlias") {
 		log.Printf("[DEBUG] KmsService.DeleteKmsAlias: using POP gateway path")
 		request := map[string]interface{}{
 			"AliasName": aliasName,
@@ -1120,7 +1120,7 @@ func (s *KmsService) DeleteKmsAlias(aliasName string) error {
 }
 
 func (s *KmsService) CreateKmsSecret(request map[string]interface{}) (string, error) {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("CreateSecret") {
 		log.Printf("[DEBUG] KmsService.CreateKmsSecret: using POP gateway path")
 		response, err := s.client.DoTeaRequest("POST", "Kms", "2016-01-20", "CreateSecret", "", nil, nil, request)
 		if err != nil {
@@ -1170,7 +1170,7 @@ func (s *KmsService) CreateKmsSecret(request map[string]interface{}) (string, er
 }
 
 func (s *KmsService) UpdateKmsSecret(secretName, description string) error {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("UpdateSecret") {
 		log.Printf("[DEBUG] KmsService.UpdateKmsSecret: using POP gateway path")
 		request := map[string]interface{}{
 			"SecretName":  secretName,
@@ -1203,7 +1203,7 @@ func (s *KmsService) UpdateKmsSecret(secretName, description string) error {
 }
 
 func (s *KmsService) PutKmsSecretValue(request map[string]interface{}) error {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("PutSecretValue") {
 		log.Printf("[DEBUG] KmsService.PutKmsSecretValue: using POP gateway path")
 		_, err := s.client.DoTeaRequest("POST", "Kms", "2016-01-20", "PutSecretValue", "", nil, nil, request)
 		if err != nil {
@@ -1247,7 +1247,7 @@ func (s *KmsService) PutKmsSecretValue(request map[string]interface{}) error {
 }
 
 func (s *KmsService) DeleteKmsSecret(secretName string, forceDelete bool, recoveryWindow int) error {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("DeleteSecret") {
 		log.Printf("[DEBUG] KmsService.DeleteKmsSecret: using POP gateway path")
 		request := map[string]interface{}{
 			"SecretName":                 secretName,
@@ -1336,7 +1336,7 @@ func (s *KmsService) EncryptKms(plaintext, keyId string, encryptionContext map[s
 }
 
 func (s *KmsService) ListKmsKeys(pageSize, pageNumber int) (*kms.ListKeysResponse, error) {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("ListKeys") {
 		log.Printf("[DEBUG] KmsService.ListKmsKeys: using POP gateway path")
 		request := map[string]interface{}{
 			"PageSize":   pageSize,
@@ -1371,7 +1371,7 @@ func (s *KmsService) ListKmsKeys(pageSize, pageNumber int) (*kms.ListKeysRespons
 }
 
 func (s *KmsService) ListKmsAliases(pageSize, pageNumber int) (*kms.ListAliasesResponse, error) {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("ListAliases") {
 		log.Printf("[DEBUG] KmsService.ListKmsAliases: using POP gateway path")
 		request := map[string]interface{}{
 			"PageSize":   pageSize,
@@ -1424,7 +1424,7 @@ func (s *KmsService) ListKmsAliasesByKeyId(keyId string) ([]string, error) {
 		}
 	}
 
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("ListAliasesByKeyId") {
 		log.Printf("[DEBUG] KmsService.ListKmsAliasesByKeyId: using POP gateway path")
 		request := map[string]interface{}{
 			"KeyId":      keyId,
@@ -1463,7 +1463,7 @@ func (s *KmsService) ListKmsAliasesByKeyId(keyId string) ([]string, error) {
 }
 
 func (s *KmsService) ListKmsSecrets(pageSize, pageNumber int, fetchTags string) (*kms.ListSecretsResponse, error) {
-	if s.client.ShouldUseKmsPopGateway() {
+	if s.client.ShouldUseKmsPopGateway() && kmsPopSupportsApi("ListSecrets") {
 		log.Printf("[DEBUG] KmsService.ListKmsSecrets: using POP gateway path")
 		request := map[string]interface{}{
 			"PageSize":   pageSize,
