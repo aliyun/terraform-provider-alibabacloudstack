@@ -229,8 +229,11 @@ generate_provider_installation() {
   local hostname="$2"
   local plugin_dir="${3:-}"
   local dev_override_dir="${4:-}"
+  local mirror_url="${5:-}"
 
   local provider_addr="${hostname}/aliyun/alibabacloudstack"
+  local default_url="https://mirrors.aliyun.com/terraform/"
+  local url="${mirror_url:-$default_url}"
 
   cat <<EOF
 provider_installation {
@@ -248,7 +251,7 @@ EOF
     network_mirror)
       cat <<EOF
   network_mirror {
-    url     = "https://mirrors.aliyun.com/terraform/"
+    url     = "${url}"
     include = ["${provider_addr}"]
   }
   direct {
@@ -369,6 +372,141 @@ filter_apsara_install_methods() {
   '
 }
 
+# Trim alibabacloudstack entries from a single install-method block.
+# Input: block content (with wrapping braces)
+# Output: trimmed block content, or empty if block should be removed
+trim_apsara_from_block() {
+  local block="$1"
+
+  # Use perl to surgically remove apsara entries from include/exclude lists
+  local trimmed
+  trimmed=$(echo "$block" | perl -0777 -pe '
+    s/"[^"]*alibabacloudstack[^"]*"\s*,\s*//g;
+    s/,\s*"[^"]*alibabacloudstack[^"]*"\s*//g;
+    s/\[\s*"[^"]*alibabacloudstack[^"]*"\s*\]/[]/g;
+    s/^\s*(include|exclude)\s*=\s*\[\s*\]\s*$//gm;
+  ')
+
+  # Check if trimmed block still has meaningful content
+  local non_empty
+  non_empty=$(echo "$trimmed" | grep -v '^[[:space:]]*$' || true)
+  if [[ -n "$non_empty" ]]; then
+    echo "$trimmed"
+  fi
+}
+
+# Trim apsara entries from provider_installation inner content.
+# Replaces filter_apsara_install_methods for merge_config use.
+# Operates on inner content (lines between provider_installation { and }).
+trim_apsara_from_pi_content() {
+  local content="$1"
+
+  local in_block=0
+  local block_lines=""
+  local depth=0
+
+  while IFS= read -r line; do
+    if [[ "$line" =~ ^[[:space:]]*(network_mirror|filesystem_mirror|direct)[[:space:]]*\{ ]]; then
+      # Flush any previous non-block content
+      if [[ -n "$block_lines" && "$in_block" == 0 ]]; then
+        echo "$block_lines"
+        block_lines=""
+      fi
+
+      in_block=1
+      block_lines="$line"
+      depth=0
+      for ((i=0; i<${#line}; i++)); do
+        local c="${line:$i:1}"
+        if [[ "$c" == "{" ]]; then ((depth++)); fi
+        if [[ "$c" == "}" ]]; then ((depth--)); fi
+      done
+      if [[ "$depth" -le 0 ]]; then
+        in_block=0
+        if [[ "$block_lines" != *"alibabacloudstack"* ]]; then
+          echo "$block_lines"
+        else
+          local trimmed
+          trimmed=$(trim_apsara_from_block "$block_lines")
+          if [[ -n "$trimmed" ]]; then
+            echo "$trimmed"
+          fi
+        fi
+        block_lines=""
+      fi
+      continue
+    fi
+
+    if [[ "$in_block" == 1 ]]; then
+      block_lines+=$'\n'"$line"
+      for ((i=0; i<${#line}; i++)); do
+        local c="${line:$i:1}"
+        if [[ "$c" == "{" ]]; then ((depth++)); fi
+        if [[ "$c" == "}" ]]; then ((depth--)); fi
+      done
+      if [[ "$depth" -le 0 ]]; then
+        in_block=0
+        if [[ "$block_lines" != *"alibabacloudstack"* ]]; then
+          echo "$block_lines"
+        else
+          local trimmed
+          trimmed=$(trim_apsara_from_block "$block_lines")
+          if [[ -n "$trimmed" ]]; then
+            echo "$trimmed"
+          fi
+        fi
+        block_lines=""
+      fi
+      continue
+    fi
+
+    # Not in any block
+    echo "$line"
+  done <<< "$content"
+}
+
+# Extract mirror url from network_mirror block in provider_installation inner content.
+extract_mirror_url() {
+  awk '
+    /^[[:space:]]*network_mirror[[:space:]]*\{/ { in_block=1; depth=0 }
+    in_block {
+      for (i=1; i<=length($0); i++) {
+        c=substr($0,i,1)
+        if (c=="{") depth++
+        if (c=="}") depth--
+      }
+      if ($0 ~ /url[[:space:]]*=/) {
+        gsub(/.*url[[:space:]]*=[[:space:]]*"/, "", $0)
+        gsub(/".*/, "", $0)
+        print $0
+        exit
+      }
+      if (depth <= 0) { in_block=0 }
+    }
+  '
+}
+
+# Extract path from filesystem_mirror block in provider_installation inner content.
+extract_filesystem_mirror_path_from_pi() {
+  awk '
+    /^[[:space:]]*filesystem_mirror[[:space:]]*\{/ { in_block=1; depth=0 }
+    in_block {
+      for (i=1; i<=length($0); i++) {
+        c=substr($0,i,1)
+        if (c=="{") depth++
+        if (c=="}") depth--
+      }
+      if ($0 ~ /path[[:space:]]*=/) {
+        gsub(/.*path[[:space:]]*=[[:space:]]*"/, "", $0)
+        gsub(/".*/, "", $0)
+        print $0
+        exit
+      }
+      if (depth <= 0) { in_block=0 }
+    }
+  '
+}
+
 # Extract dev_overrides block from provider_installation inner content.
 extract_dev_overrides() {
   awk '
@@ -464,10 +602,10 @@ merge_config() {
     new_install_methods=$(echo "$new_pi_inner" | strip_dev_overrides)
   fi
 
-  # Filter old apsara install methods and dev_overrides (both handled separately)
+  # N-1: Trim apsara entries from old install methods (list-level trimming)
   local filtered_old=""
   if [[ -n "$old_pi_content" ]]; then
-    filtered_old=$(echo "$old_pi_content" | filter_apsara_install_methods | strip_dev_overrides)
+    filtered_old=$(trim_apsara_from_pi_content "$old_pi_content" | strip_dev_overrides)
   fi
 
   # Build merged provider_installation block
@@ -598,6 +736,7 @@ cmd_generate() {
   local plugin_cache_dir=""
   local filesystem_mirror_path=""
   local dev_override_dir=""
+  local mirror_url=""
   local dry_run="false"
   local config_file=""
 
@@ -607,6 +746,7 @@ cmd_generate() {
       --source) source="$2"; shift 2 ;;
       --plugin-cache-dir) plugin_cache_dir="$2"; shift 2 ;;
       --filesystem-mirror-path) filesystem_mirror_path="$2"; shift 2 ;;
+      --mirror-url) mirror_url="$2"; shift 2 ;;
       --dev-override-dir) dev_override_dir="$2"; shift 2 ;;
       --dry-run) dry_run="true"; shift ;;
       --config-file) config_file="$2"; shift 2 ;;
@@ -643,11 +783,54 @@ EOF
     backup_file=$(backup_config "$config_file")
   fi
 
+  # N-2: Inherit old mirror url if not specified
+  if [[ -z "$mirror_url" && "$source" == "network_mirror" && -f "$config_file" ]]; then
+    local old_pi
+    old_pi=$(extract_provider_installation "$config_file")
+    if [[ -n "$old_pi" ]]; then
+      mirror_url=$(echo "$old_pi" | extract_mirror_url)
+    fi
+  fi
+
+  # N-2: Inherit old filesystem_mirror path if not specified
+  if [[ -z "$filesystem_mirror_path" && "$source" == "filesystem_mirror" && -f "$config_file" ]]; then
+    local old_pi
+    old_pi=$(extract_provider_installation "$config_file")
+    if [[ -n "$old_pi" ]]; then
+      filesystem_mirror_path=$(echo "$old_pi" | extract_filesystem_mirror_path_from_pi)
+    fi
+  fi
+
   local new_provider_installation
-  new_provider_installation=$(generate_provider_installation "$source" "$hostname" "$filesystem_mirror_path" "$dev_override_dir")
+  new_provider_installation=$(generate_provider_installation "$source" "$hostname" "$filesystem_mirror_path" "$dev_override_dir" "$mirror_url")
 
   local merged_content
   merged_content=$(merge_config "$config_file" "$plugin_cache_dir" "$new_provider_installation")
+
+  # B-2 full: Validate all filesystem_mirror paths and plugin_cache_dir in merged config
+  if [[ "$dry_run" == "false" ]]; then
+    local fs_paths
+    fs_paths=$(echo "$merged_content" | grep -o 'path[[:space:]]*=[[:space:]]*"[^"]*"' | sed 's/.*"\([^"]*\)".*/\1/' || true)
+    local missing_paths=""
+    while IFS= read -r path; do
+      if [[ -n "$path" && ! -d "$path" ]]; then
+        missing_paths+="$path "
+      fi
+    done <<< "$fs_paths"
+
+    local final_cache_dir
+    final_cache_dir=$(echo "$merged_content" | grep '^[[:space:]]*plugin_cache_dir[[:space:]]*=' | sed 's/.*= *"\(.*\)".*/\1/' || true)
+    if [[ -n "$final_cache_dir" && ! -d "$final_cache_dir" ]]; then
+      missing_paths+="$final_cache_dir "
+    fi
+
+    if [[ -n "$missing_paths" ]]; then
+      cat <<EOF
+{"status":"error","error":"The following paths do not exist: $(json_escape "$missing_paths"). Create them first or verify the path is correct."}
+EOF
+      exit 1
+    fi
+  fi
 
   if [[ "$dry_run" == "true" ]]; then
     echo "$merged_content"
@@ -686,6 +869,7 @@ EOF
   "provider_source": "$(json_escape "$source")",
   "plugin_cache_dir": "$(json_escape "$plugin_cache_dir")",
   "filesystem_mirror_path": "$(json_escape "$filesystem_mirror_path")",
+  "mirror_url": "$(json_escape "$mirror_url")",
   "dev_override_dir": "$(json_escape "$dev_override_dir")"
 }
 EOF
@@ -864,7 +1048,11 @@ EOF
     arm64)   host_arch="arm64" ;;
   esac
 
+  local host_os
+  host_os=$(detect_os)
+
   local binary_arch="unknown"
+  local binary_os="unknown"
   if command -v file &>/dev/null; then
     local file_output
     file_output=$(file "$binary_path" 2>/dev/null || true)
@@ -872,6 +1060,13 @@ EOF
       binary_arch="amd64"
     elif [[ "$file_output" == *"arm64"* ]] || [[ "$file_output" == *"aarch64"* ]]; then
       binary_arch="arm64"
+    fi
+    if [[ "$file_output" == *"Mach-O"* ]] || [[ "$file_output" == *"macOS"* ]] || [[ "$file_output" == *"Darwin"* ]]; then
+      binary_os="darwin"
+    elif [[ "$file_output" == *"ELF"* ]]; then
+      binary_os="linux"
+    elif [[ "$file_output" == *"PE32"* ]] || [[ "$file_output" == *"Windows"* ]]; then
+      binary_os="windows"
     fi
   fi
 
@@ -886,12 +1081,24 @@ EOF
   fi
 
   local arch_match="true"
+  local os_match="true"
   local valid="true"
   local warning=""
+
   if [[ "$binary_arch" != "unknown" && "$binary_arch" != "unknown_but_valid_go_binary" && "$binary_arch" != "$host_arch" ]]; then
     arch_match="false"
     valid="false"
     warning="Binary architecture ($binary_arch) does not match host architecture ($host_arch)."
+  fi
+
+  if [[ "$binary_os" != "unknown" && "$binary_os" != "$host_os" ]]; then
+    os_match="false"
+    valid="false"
+    if [[ -n "$warning" ]]; then
+      warning="$warning Binary OS ($binary_os) does not match host OS ($host_os)."
+    else
+      warning="Binary OS ($binary_os) does not match host OS ($host_os)."
+    fi
   fi
 
   cat <<EOF
@@ -900,8 +1107,11 @@ EOF
   "path": "$(json_escape "$binary_path")",
   "version": "$(json_escape "$version")",
   "binary_arch": "$(json_escape "$binary_arch")",
+  "binary_os": "$(json_escape "$binary_os")",
   "host_arch": "$(json_escape "$host_arch")",
+  "host_os": "$(json_escape "$host_os")",
   "arch_match": $arch_match,
+  "os_match": $os_match,
   "warning": "$(json_escape "$warning")"
 }
 EOF
@@ -915,20 +1125,24 @@ cmd_install_dev() {
   local binary_path=""
   local plugin_dir=""
   local filesystem_mirror_path=""
+  local mirror_url=""
   local hostname="registry.terraform.io"
   local version=""
   local tool="terraform"
   local config_file=""
+  local force="false"
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --binary) binary_path="$2"; shift 2 ;;
       --plugin-dir) plugin_dir="$2"; shift 2 ;;
       --filesystem-mirror-path) filesystem_mirror_path="$2"; shift 2 ;;
+      --mirror-url) mirror_url="$2"; shift 2 ;;
       --hostname) hostname="$2"; shift 2 ;;
       --version) version="$2"; shift 2 ;;
       --tool) tool="$2"; shift 2 ;;
       --config-file) config_file="$2"; shift 2 ;;
+      --force) force="true"; shift ;;
       *) shift ;;
     esac
   done
@@ -938,6 +1152,41 @@ cmd_install_dev() {
 {"installed":false,"error":"--binary and --version are required"}
 EOF
     exit 1
+  fi
+
+  # N-5: Validate filesystem_mirror path exists when specified
+  if [[ -n "$filesystem_mirror_path" && ! -d "$filesystem_mirror_path" ]]; then
+    cat <<EOF
+{"installed":false,"error":"filesystem_mirror path does not exist: $(json_escape "$filesystem_mirror_path")"}
+EOF
+    exit 1
+  fi
+
+  # N-4: Verify binary architecture and OS
+  if [[ "$force" == "false" ]]; then
+    local verify_out
+    verify_out=$(cmd_verify_binary --path "$binary_path" 2>&1)
+    if [[ "$verify_out" == *'"valid"'*'false'* ]]; then
+      local verify_error
+      verify_error=$(echo "$verify_out" | sed -n 's/.*"error"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' || true)
+      local verify_warning
+      verify_warning=$(echo "$verify_out" | sed -n 's/.*"warning"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' || true)
+      local verify_msg=""
+      if [[ -n "$verify_error" && "$verify_error" != "null" ]]; then
+        verify_msg="${verify_error%.}"
+      fi
+      if [[ -n "$verify_warning" && "$verify_warning" != "null" ]]; then
+        if [[ -n "$verify_msg" ]]; then
+          verify_msg="$verify_msg $verify_warning"
+        else
+          verify_msg="${verify_warning%.}"
+        fi
+      fi
+      cat <<EOF
+{"installed":false,"error":"Binary verification failed: $(json_escape "$verify_msg"). Use --force to override."}
+EOF
+      exit 1
+    fi
   fi
 
   if [[ -z "$plugin_dir" ]]; then
@@ -974,8 +1223,26 @@ EOF
   local current_source
   current_source=$(detect_source_for_provider "$config_file" "$provider_addr")
 
+  # N-2: Inherit old mirror url if not specified
+  if [[ -z "$mirror_url" && "$current_source" == "network_mirror" && -f "$config_file" ]]; then
+    local old_pi
+    old_pi=$(extract_provider_installation "$config_file")
+    if [[ -n "$old_pi" ]]; then
+      mirror_url=$(echo "$old_pi" | extract_mirror_url)
+    fi
+  fi
+
+  # N-2: Inherit old filesystem_mirror path if not specified
+  if [[ -z "$filesystem_mirror_path" && "$current_source" == "filesystem_mirror" && -f "$config_file" ]]; then
+    local old_pi
+    old_pi=$(extract_provider_installation "$config_file")
+    if [[ -n "$old_pi" ]]; then
+      filesystem_mirror_path=$(echo "$old_pi" | extract_filesystem_mirror_path_from_pi)
+    fi
+  fi
+
   local new_provider_installation
-  new_provider_installation=$(generate_provider_installation "$current_source" "$hostname" "$filesystem_mirror_path" "$install_dir")
+  new_provider_installation=$(generate_provider_installation "$current_source" "$hostname" "$filesystem_mirror_path" "$install_dir" "$mirror_url")
 
   local plugin_cache_dir=""
   if [[ -f "$config_file" ]]; then
