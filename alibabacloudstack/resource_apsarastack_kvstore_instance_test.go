@@ -383,9 +383,9 @@ func TestAccAlibabacloudStackKVStoreInstance_cloudNative(t *testing.T) {
 				),
 			},
 			{
-				ResourceName:      resourceId,
-				ImportState:       true,
-				ImportStateVerify: true,
+				ResourceName:            resourceId,
+				ImportState:             true,
+				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"password", "cpu_type", "deploy_mode", "link_mode", "rw_split", "replica_count", "instance_class"},
 			},
 		},
