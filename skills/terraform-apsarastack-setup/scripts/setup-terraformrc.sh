@@ -387,9 +387,9 @@ trim_apsara_from_block() {
     s/^\s*(include|exclude)\s*=\s*\[\s*\]\s*$//gm;
   ')
 
-  # Check if trimmed block still has meaningful content
+  # Check if trimmed block still has meaningful content beyond braces and blank lines
   local non_empty
-  non_empty=$(echo "$trimmed" | grep -v '^[[:space:]]*$' || true)
+  non_empty=$(echo "$trimmed" | grep -v '^[[:space:]]*$' | grep -v '^[[:space:]]*[a-z_]*[[:space:]]*{$' | grep -v '^[[:space:]]*}$' || true)
   if [[ -n "$non_empty" ]]; then
     echo "$trimmed"
   fi
