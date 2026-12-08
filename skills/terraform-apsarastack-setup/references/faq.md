@@ -1,0 +1,204 @@
+# Frequently Asked Questions
+
+## Platform Differences
+
+### Windows
+
+**Config file path:**
+```powershell
+$env:APPDATA\terraform.rc       # Terraform
+$env:APPDATA\tofu.rc            # OpenTofu
+```
+
+Find the exact path:
+```powershell
+$env:APPDATA
+```
+
+**Plugin directory:**
+```powershell
+$env:APPDATA\terraform.d\plugins
+```
+
+**Create plugin directory:**
+```powershell
+New-Item -ItemType Directory -Force -Path "$env:APPDATA\terraform.d\plugins"
+```
+
+**Fix permissions:**
+```powershell
+# Grant current user full control
+$path = "$env:APPDATA\terraform.d\plugins"
+$acl = Get-Acl $path
+$rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+    $env:USERNAME, "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow"
+)
+$acl.SetAccessRule($rule)
+Set-Acl $path $acl
+```
+
+### macOS / Linux
+
+**Config file path:**
+```bash
+~/.terraformrc      # Terraform
+~/.tofurc           # OpenTofu
+```
+
+**Plugin directory:**
+```bash
+~/.terraform.d/plugins
+```
+
+**Create plugin directory:**
+```bash
+mkdir -p ~/.terraform.d/plugins
+```
+
+**Fix permissions:**
+```bash
+# Directory not writable
+chmod 755 ~/.terraform.d/plugins
+
+# Directory owned by another user
+sudo chown $USER ~/.terraform.d/plugins
+```
+
+## Common Issues
+
+### dev_overrides and .terraform.lock.hcl conflict
+
+**Symptom:**
+```
+Error: Failed to install provider
+Checksum list has no SHA-256 hash for ...
+```
+
+**Cause:** The lock file caches checksums from the official release. A locally built dev binary has different checksums.
+
+**Fix:** Delete the lock file before init:
+```bash
+rm -f .terraform.lock.hcl
+terraform init
+```
+
+**Prevention:** When using `dev_overrides`, Terraform/OpenTofu skips checksum validation for overridden providers, but an existing lock file from previous non-dev usage still triggers the error.
+
+### Architecture mismatch
+
+**Symptom:**
+```
+Error: Incompatible provider version
+exec format error
+```
+
+**Identify host architecture:**
+```bash
+uname -m
+# x86_64  -> amd64
+# arm64   -> arm64 (Apple Silicon or ARM64 Linux)
+# aarch64 -> arm64
+```
+
+**Identify binary architecture:**
+```bash
+file /path/to/terraform-provider-alibabacloudstack
+# Output examples:
+# Mach-O 64-bit executable arm64     -> darwin_arm64
+# Mach-O 64-bit executable x86_64    -> darwin_amd64
+# ELF 64-bit LSB executable, x86-64  -> linux_amd64
+# ELF 64-bit LSB executable, ARM aarch64 -> linux_arm64
+```
+
+**Rebuild for correct architecture:**
+```bash
+# macOS Apple Silicon
+go build -o terraform-provider-alibabacloudstack
+
+# Cross-compile for Linux AMD64
+GOOS=linux GOARCH=amd64 go build -o terraform-provider-alibabacloudstack
+
+# Cross-compile for Linux ARM64
+GOOS=linux GOARCH=arm64 go build -o terraform-provider-alibabacloudstack
+```
+
+### Rollback procedure
+
+**List available backups:**
+```bash
+ls -la ~/.terraformrc.backup.*
+```
+
+**Restore from a specific backup:**
+```bash
+# Using the setup script
+bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh restore \
+  --backup ~/.terraformrc.backup.20261203_143052
+
+# Or manually
+cp ~/.terraformrc.backup.20261203_143052 ~/.terraformrc
+```
+
+**Clean up dev provider files:**
+```bash
+# Remove the installed dev version
+rm -rf ~/.terraform.d/plugins/registry.terraform.io/aliyun/alibabacloudstack/3.18.99
+
+# For OpenTofu
+rm -rf ~/.terraform.d/plugins/registry.opentofu.org/aliyun/alibabacloudstack/3.18.99
+```
+
+### Coexisting with other providers
+
+The setup script uses **incremental merge**: it only modifies blocks related to `alibabacloudstack` inside `provider_installation`, leaving all other provider configurations untouched.
+
+**Safe operations:**
+- Adding `alibabacloudstack` to `include`/`exclude` lists
+- Adding `dev_overrides` entry for `alibabacloudstack`
+- Adding top-level `plugin_cache_dir`
+
+**Never modified:**
+- Other providers' `network_mirror` / `filesystem_mirror` / `direct` blocks
+- User comments outside `provider_installation`
+- Custom settings in the config file
+
+### Provider not found in filesystem_mirror
+
+**Symptom:**
+```
+Error: Failed to query available provider packages
+Could not retrieve the list of available versions for provider ...
+```
+
+**Checklist:**
+1. Directory hierarchy matches the standard structure (see `terraformrc-config-guide.md` section 5)
+2. Filename is exactly `terraform-provider-alibabacloudstack_v<version>` (no extra suffixes)
+3. `include` in `filesystem_mirror` uses the correct hostname (`registry.terraform.io` vs `registry.opentofu.org`)
+4. The `exclude` in `direct` covers the same provider address
+
+**Debug command:**
+```bash
+# List all provider binaries found in the mirror
+find ~/.terraform.d/plugins -name "terraform-provider-alibabacloudstack*" -type f
+```
+
+### Network mirror not working
+
+**Check mirror accessibility:**
+```bash
+curl -I https://mirrors.aliyun.com/terraform/
+```
+
+**Verify config syntax:**
+- `url` must end with trailing slash: `https://mirrors.aliyun.com/terraform/` (correct)
+- `include` must use full provider address: `registry.terraform.io/aliyun/alibabacloudstack` (correct)
+- Do not use short form like `aliyun/alibabacloudstack` in `include`/`exclude`
+
+### Multiple backups accumulating
+
+Backups are automatically created before every write operation. There is no automatic cleanup. To manage disk space:
+
+```bash
+# Keep only the 10 most recent backups
+ls -t ~/.terraformrc.backup.* | tail -n +11 | xargs rm -f
+```

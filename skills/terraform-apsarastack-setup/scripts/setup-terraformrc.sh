@@ -1,0 +1,792 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ApsaraStack Terraform Environment Setup Script
+# Usage: setup-terraformrc.sh <command> [options]
+#
+# Commands:
+#   detect            Detect environment and output JSON summary
+#   generate          Generate/update terraformrc config
+#   validate-plugin-dir  Validate plugin directory
+#   check-mirror      Check filesystem mirror for provider files
+#   verify-binary     Verify provider binary architecture and format
+#   install-dev       Install dev provider binary and update config
+#   restore           Restore config from backup
+
+# ---------------------------------------------------------------------------
+# Utility functions
+# ---------------------------------------------------------------------------
+
+json_escape() {
+  local str="$1"
+  str="${str//\\/\\\\}"
+  str="${str//\"/\\\"}"
+  str="${str//$'\n'/\\n}"
+  str="${str//$'\r'/}"
+  str="${str//$'\t'/\\t}"
+  printf '%s' "$str"
+}
+
+detect_os() {
+  case "$(uname -s)" in
+    Darwin*) echo "darwin" ;;
+    Linux*)  echo "linux" ;;
+    CYGWIN*|MINGW*|MSYS*) echo "windows" ;;
+    *)       echo "unknown" ;;
+  esac
+}
+
+get_config_file() {
+  local tool="${1:-terraform}"
+  if [[ -n "${TF_CLI_CONFIG_FILE:-}" ]]; then
+    echo "$TF_CLI_CONFIG_FILE"
+    return
+  fi
+  local os
+  os=$(detect_os)
+  if [[ "$os" == "windows" ]]; then
+    if [[ "$tool" == "tofu" ]]; then
+      echo "${APPDATA:-$HOME/AppData/Roaming}/tofu.rc"
+    else
+      echo "${APPDATA:-$HOME/AppData/Roaming}/terraform.rc"
+    fi
+  else
+    if [[ "$tool" == "tofu" ]]; then
+      echo "$HOME/.tofurc"
+    else
+      echo "$HOME/.terraformrc"
+    fi
+  fi
+}
+
+get_default_plugin_dir() {
+  local os
+  os=$(detect_os)
+  if [[ "$os" == "windows" ]]; then
+    echo "${APPDATA:-$HOME/AppData/Roaming}/terraform.d/plugins"
+  else
+    echo "$HOME/.terraform.d/plugins"
+  fi
+}
+
+get_registry_hostname() {
+  local tool="${1:-terraform}"
+  if [[ "$tool" == "tofu" ]]; then
+    echo "registry.opentofu.org"
+  else
+    echo "registry.terraform.io"
+  fi
+}
+
+get_os_arch() {
+  local os arch
+  os=$(detect_os)
+  arch=$(uname -m)
+  case "$arch" in
+    x86_64)  arch="amd64" ;;
+    aarch64) arch="arm64" ;;
+    arm64)   arch="arm64" ;;
+  esac
+  echo "${os}_${arch}"
+}
+
+# Extract just the provider_installation block from a config file.
+# Returns empty if not found.
+extract_provider_installation() {
+  local file="$1"
+  if [[ ! -f "$file" ]]; then
+    return
+  fi
+  awk '
+    /^provider_installation[[:space:]]*\{/ { in_block=1; depth=1; next }
+    in_block {
+      for (i=1; i<=NF; i++) {
+        if ($i ~ /\{/) depth++
+        if ($i ~ /\}/) depth--
+      }
+      if (depth <= 0) { in_block=0; next }
+      print
+    }
+  ' "$file"
+}
+
+# Remove the provider_installation block from config content.
+remove_provider_installation() {
+  awk '
+    /^provider_installation[[:space:]]*\{/ { in_block=1; depth=1; next }
+    in_block {
+      for (i=1; i<=NF; i++) {
+        if ($i ~ /\{/) depth++
+        if ($i ~ /\}/) depth--
+      }
+      if (depth <= 0) { in_block=0; next }
+      next
+    }
+    { print }
+  '
+}
+
+# Backup config file before modification.
+backup_config() {
+  local config_file="$1"
+  if [[ ! -f "$config_file" ]]; then
+    echo ""
+    return
+  fi
+  local backup_file="${config_file}.backup.$(date +%Y%m%d_%H%M%S)"
+  cp "$config_file" "$backup_file"
+  echo "$backup_file"
+}
+
+# Generate provider_installation block.
+generate_provider_installation() {
+  local source="$1"
+  local hostname="$2"
+  local plugin_dir="${3:-}"
+  local dev_override_dir="${4:-}"
+
+  local provider_addr="${hostname}/aliyun/alibabacloudstack"
+
+  cat <<EOF
+provider_installation {
+EOF
+
+  if [[ -n "$dev_override_dir" ]]; then
+    cat <<EOF
+  dev_overrides {
+    "${provider_addr}" = "${dev_override_dir}"
+  }
+EOF
+  fi
+
+  case "$source" in
+    network_mirror)
+      cat <<EOF
+  network_mirror {
+    url     = "https://mirrors.aliyun.com/terraform/"
+    include = ["${provider_addr}"]
+  }
+  direct {
+    exclude = ["${provider_addr}"]
+  }
+EOF
+      ;;
+    filesystem_mirror)
+      local mirror_path="${plugin_dir:-$(get_default_plugin_dir)}"
+      cat <<EOF
+  filesystem_mirror {
+    path    = "${mirror_path}"
+    include = ["${provider_addr}"]
+  }
+  direct {
+    exclude = ["${provider_addr}"]
+  }
+EOF
+      ;;
+    direct)
+      cat <<EOF
+  direct {}
+EOF
+      ;;
+  esac
+
+  cat <<EOF
+}
+EOF
+}
+
+# Merge new config with existing file content.
+# Preserves non-alibabacloudstack provider_installation blocks and other settings.
+merge_config() {
+  local existing_file="$1"
+  local new_plugin_cache="$2"
+  local new_provider_installation="$3"
+
+  local old_plugin_cache=""
+  local old_pi_content=""
+  local other_content=""
+
+  if [[ -f "$existing_file" ]]; then
+    # Extract old plugin_cache_dir
+    old_plugin_cache=$(grep '^plugin_cache_dir[[:space:]]*=' "$existing_file" 2>/dev/null | sed 's/.*= *"\(.*\)".*/\1/' || true)
+
+    # Extract existing provider_installation inner content
+    old_pi_content=$(extract_provider_installation "$existing_file")
+
+    # Remove provider_installation block and plugin_cache_dir line to get other content
+    other_content=$(remove_provider_installation < "$existing_file" | grep -v '^plugin_cache_dir[[:space:]]*=' || true)
+  fi
+
+  # Determine final plugin_cache_dir (new value takes precedence)
+  local final_plugin_cache="$new_plugin_cache"
+  if [[ -z "$final_plugin_cache" && -n "$old_plugin_cache" ]]; then
+    final_plugin_cache="$old_plugin_cache"
+  fi
+
+  # Build merged provider_installation block
+  local merged_pi=""
+  merged_pi+="provider_installation {"
+
+  # Add old non-alibabacloudstack content
+  if [[ -n "$old_pi_content" ]]; then
+    local filtered_old
+    filtered_old=$(echo "$old_pi_content" | grep -v 'alibabacloudstack' || true)
+    if [[ -n "$filtered_old" ]]; then
+      merged_pi+=$'\n'"$filtered_old"
+    fi
+  fi
+
+  # Add new alibabacloudstack config (extract inner lines from generated block)
+  local new_pi_inner
+  new_pi_inner=$(echo "$new_provider_installation" | tail -n +2 | sed '$d')
+  if [[ -n "$new_pi_inner" ]]; then
+    merged_pi+=$'\n'"$new_pi_inner"
+  fi
+
+  merged_pi+=$'\n'"}"
+
+  # Output merged content
+  if [[ -n "$final_plugin_cache" ]]; then
+    echo "plugin_cache_dir = \"${final_plugin_cache}\""
+    echo ""
+  fi
+
+  if [[ -n "$other_content" ]]; then
+    echo "$other_content"
+    echo ""
+  fi
+
+  echo "$merged_pi"
+}
+
+# ---------------------------------------------------------------------------
+# Command: detect
+# ---------------------------------------------------------------------------
+
+cmd_detect() {
+  local os terraform_version tofu_version config_file config_exists
+  local plugin_dir plugin_dir_exists tf_cli_config tf_plugin_cache
+
+  os=$(detect_os)
+
+  terraform_version="null"
+  if command -v terraform &>/dev/null; then
+    local v
+    v=$(terraform version -json 2>/dev/null | sed -n 's/.*"terraform_version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' || true)
+    if [[ -n "$v" ]]; then
+      terraform_version="{\"installed\":true,\"version\":\"$v\"}"
+    else
+      terraform_version="{\"installed\":true,\"version\":\"unknown\"}"
+    fi
+  else
+    terraform_version="{\"installed\":false}"
+  fi
+
+  tofu_version="null"
+  if command -v tofu &>/dev/null; then
+    local v
+    v=$(tofu version -json 2>/dev/null | sed -n 's/.*"terraform_version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' || true)
+    if [[ -n "$v" ]]; then
+      tofu_version="{\"installed\":true,\"version\":\"$v\"}"
+    else
+      tofu_version="{\"installed\":true,\"version\":\"unknown\"}"
+    fi
+  else
+    tofu_version="{\"installed\":false}"
+  fi
+
+  config_file=$(get_config_file "terraform")
+  config_exists="false"
+  if [[ -f "$config_file" ]]; then
+    config_exists="true"
+  fi
+
+  plugin_dir=$(get_default_plugin_dir)
+  plugin_dir_exists="false"
+  if [[ -d "$plugin_dir" ]]; then
+    plugin_dir_exists="true"
+  fi
+
+  tf_cli_config="null"
+  if [[ -n "${TF_CLI_CONFIG_FILE:-}" ]]; then
+    tf_cli_config="\"$(json_escape "$TF_CLI_CONFIG_FILE")\""
+  fi
+
+  tf_plugin_cache="null"
+  if [[ -n "${TF_PLUGIN_CACHE_DIR:-}" ]]; then
+    tf_plugin_cache="\"$(json_escape "$TF_PLUGIN_CACHE_DIR")\""
+  fi
+
+  cat <<EOF
+{
+  "os": "$(json_escape "$os")",
+  "terraform": $terraform_version,
+  "tofu": $tofu_version,
+  "config_file": "$(json_escape "$config_file")",
+  "config_exists": $config_exists,
+  "plugin_dir": "$(json_escape "$plugin_dir")",
+  "plugin_dir_exists": $plugin_dir_exists,
+  "env_vars": {
+    "TF_CLI_CONFIG_FILE": $tf_cli_config,
+    "TF_PLUGIN_CACHE_DIR": $tf_plugin_cache
+  }
+}
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# Command: generate
+# ---------------------------------------------------------------------------
+
+cmd_generate() {
+  local tool="terraform"
+  local source="direct"
+  local plugin_cache_dir=""
+  local dev_override_dir=""
+  local dry_run="false"
+  local config_file=""
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --tool) tool="$2"; shift 2 ;;
+      --source) source="$2"; shift 2 ;;
+      --plugin-cache-dir) plugin_cache_dir="$2"; shift 2 ;;
+      --dev-override-dir) dev_override_dir="$2"; shift 2 ;;
+      --dry-run) dry_run="true"; shift ;;
+      --config-file) config_file="$2"; shift 2 ;;
+      *) shift ;;
+    esac
+  done
+
+  if [[ -z "$config_file" ]]; then
+    config_file=$(get_config_file "$tool")
+  fi
+
+  local hostname
+  hostname=$(get_registry_hostname "$tool")
+
+  local backup_file=""
+  if [[ "$dry_run" == "false" && -f "$config_file" ]]; then
+    backup_file=$(backup_config "$config_file")
+  fi
+
+  local new_provider_installation
+  new_provider_installation=$(generate_provider_installation "$source" "$hostname" "" "$dev_override_dir")
+
+  local merged_content
+  merged_content=$(merge_config "$config_file" "$plugin_cache_dir" "$new_provider_installation")
+
+  if [[ "$dry_run" == "true" ]]; then
+    echo "$merged_content"
+    exit 0
+  fi
+
+  local config_dir
+  config_dir=$(dirname "$config_file")
+  if [[ ! -d "$config_dir" ]]; then
+    mkdir -p "$config_dir"
+  fi
+
+  echo "$merged_content" > "$config_file"
+
+  local backup_json="null"
+  if [[ -n "$backup_file" ]]; then
+    backup_json="\"$(json_escape "$backup_file")\""
+  fi
+
+  cat <<EOF
+{
+  "status": "success",
+  "config_file": "$(json_escape "$config_file")",
+  "backup_file": $backup_json,
+  "tool": "$(json_escape "$tool")",
+  "provider_source": "$(json_escape "$source")",
+  "plugin_cache_dir": "$(json_escape "$plugin_cache_dir")",
+  "dev_override_dir": "$(json_escape "$dev_override_dir")"
+}
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# Command: validate-plugin-dir
+# ---------------------------------------------------------------------------
+
+cmd_validate_plugin_dir() {
+  local dir=""
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --dir) dir="$2"; shift 2 ;;
+      *) shift ;;
+    esac
+  done
+
+  if [[ -z "$dir" ]]; then
+    dir=$(get_default_plugin_dir)
+  fi
+
+  local valid="true"
+  local exists="true"
+  local writable="true"
+  local error_msg=""
+  local warning_msg=""
+  local fix_cmd=""
+
+  if [[ ! -e "$dir" ]]; then
+    exists="false"
+    valid="false"
+    error_msg="Directory does not exist: $dir"
+    fix_cmd="mkdir -p $(json_escape "$dir")"
+  elif [[ ! -d "$dir" ]]; then
+    valid="false"
+    error_msg="Path exists but is not a directory: $dir"
+  else
+    if [[ ! -w "$dir" ]]; then
+      writable="false"
+      valid="false"
+      error_msg="Directory is not writable: $dir"
+      if [[ "$OSTYPE" == "darwin"* ]] || [[ "$OSTYPE" == "linux-gnu"* ]]; then
+        fix_cmd="chmod 755 $(json_escape "$dir")"
+      fi
+    fi
+  fi
+
+  if [[ "$dir" == *" "* ]]; then
+    warning_msg="Directory path contains spaces, which may cause issues with some tools."
+  fi
+
+  cat <<EOF
+{
+  "valid": $valid,
+  "exists": $exists,
+  "writable": $writable,
+  "dir": "$(json_escape "$dir")",
+  "error": "$(json_escape "$error_msg")",
+  "warning": "$(json_escape "$warning_msg")",
+  "fix_cmd": "$(json_escape "$fix_cmd")"
+}
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# Command: check-mirror
+# ---------------------------------------------------------------------------
+
+cmd_check_mirror() {
+  local dir=""
+  local hostname="registry.terraform.io"
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --dir) dir="$2"; shift 2 ;;
+      --hostname) hostname="$2"; shift 2 ;;
+      *) shift ;;
+    esac
+  done
+
+  if [[ -z "$dir" ]]; then
+    dir=$(get_default_plugin_dir)
+  fi
+
+  local expected_path="${dir}/${hostname}/aliyun/alibabacloudstack"
+  local found="false"
+  local count=0
+
+  if [[ -d "$expected_path" ]]; then
+    found="true"
+    count=$(find "$expected_path" -name "terraform-provider-alibabacloudstack*" -type f 2>/dev/null | wc -l | tr -d ' ')
+  fi
+
+  cat <<EOF
+{
+  "found": $found,
+  "expected_path": "$(json_escape "$expected_path")",
+  "provider_binaries": $count
+}
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# Command: verify-binary
+# ---------------------------------------------------------------------------
+
+cmd_verify_binary() {
+  local binary_path=""
+  local hostname="registry.terraform.io"
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --path) binary_path="$2"; shift 2 ;;
+      --hostname) hostname="$2"; shift 2 ;;
+      *) shift ;;
+    esac
+  done
+
+  if [[ -z "$binary_path" ]]; then
+    cat <<EOF
+{"valid":false,"error":"--path is required"}
+EOF
+    exit 1
+  fi
+
+  if [[ ! -f "$binary_path" ]]; then
+    cat <<EOF
+{"valid":false,"error":"File not found: $(json_escape "$binary_path")"}
+EOF
+    exit 1
+  fi
+
+  if [[ ! -x "$binary_path" ]]; then
+    cat <<EOF
+{"valid":false,"error":"File is not executable: $(json_escape "$binary_path")"}
+EOF
+    exit 1
+  fi
+
+  local basename
+  basename=$(basename "$binary_path")
+  if [[ ! "$basename" =~ ^terraform-provider-alibabacloudstack(_v[0-9]+\.[0-9]+\.[0-9]+)?$ ]]; then
+    cat <<EOF
+{"valid":false,"error":"Filename does not match expected pattern terraform-provider-alibabacloudstack[_vVERSION]: $(json_escape "$basename")"}
+EOF
+    exit 1
+  fi
+
+  local version=""
+  if [[ "$basename" =~ _v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+    version="${BASH_REMATCH[1]}"
+  fi
+
+  local host_arch
+  host_arch=$(uname -m)
+  case "$host_arch" in
+    x86_64)  host_arch="amd64" ;;
+    aarch64) host_arch="arm64" ;;
+    arm64)   host_arch="arm64" ;;
+  esac
+
+  local binary_arch="unknown"
+  if command -v file &>/dev/null; then
+    local file_output
+    file_output=$(file "$binary_path" 2>/dev/null || true)
+    if [[ "$file_output" == *"x86_64"* ]] || [[ "$file_output" == *"amd64"* ]]; then
+      binary_arch="amd64"
+    elif [[ "$file_output" == *"arm64"* ]] || [[ "$file_output" == *"aarch64"* ]]; then
+      binary_arch="arm64"
+    fi
+  fi
+
+  # Fallback: try to extract from Go build info
+  if [[ "$binary_arch" == "unknown" ]] && command -v go &>/dev/null; then
+    local go_output
+    go_output=$(go version -m "$binary_path" 2>/dev/null | grep -E 'path|mod' | head -5 || true)
+    if [[ -n "$go_output" ]]; then
+      # If go version -m works, at least we know it's a valid Go binary
+      binary_arch="unknown_but_valid_go_binary"
+    fi
+  fi
+
+  local arch_match="true"
+  if [[ "$binary_arch" != "unknown" && "$binary_arch" != "unknown_but_valid_go_binary" && "$binary_arch" != "$host_arch" ]]; then
+    arch_match="false"
+  fi
+
+  cat <<EOF
+{
+  "valid": true,
+  "path": "$(json_escape "$binary_path")",
+  "version": "$(json_escape "$version")",
+  "binary_arch": "$(json_escape "$binary_arch")",
+  "host_arch": "$(json_escape "$host_arch")",
+  "arch_match": $arch_match
+}
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# Command: install-dev
+# ---------------------------------------------------------------------------
+
+cmd_install_dev() {
+  local binary_path=""
+  local plugin_dir=""
+  local hostname="registry.terraform.io"
+  local version=""
+  local tool="terraform"
+  local config_file=""
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --binary) binary_path="$2"; shift 2 ;;
+      --plugin-dir) plugin_dir="$2"; shift 2 ;;
+      --hostname) hostname="$2"; shift 2 ;;
+      --version) version="$2"; shift 2 ;;
+      --tool) tool="$2"; shift 2 ;;
+      --config-file) config_file="$2"; shift 2 ;;
+      *) shift ;;
+    esac
+  done
+
+  if [[ -z "$binary_path" || -z "$version" ]]; then
+    cat <<EOF
+{"installed":false,"error":"--binary and --version are required"}
+EOF
+    exit 1
+  fi
+
+  if [[ -z "$plugin_dir" ]]; then
+    plugin_dir=$(get_default_plugin_dir)
+  fi
+
+  if [[ -z "$config_file" ]]; then
+    config_file=$(get_config_file "$tool")
+  fi
+
+  local os_arch
+  os_arch=$(get_os_arch)
+
+  local install_dir="${plugin_dir}/${hostname}/aliyun/alibabacloudstack/${version}/${os_arch}"
+  local install_path="${install_dir}/terraform-provider-alibabacloudstack_v${version}"
+
+  mkdir -p "$install_dir"
+  cp "$binary_path" "$install_path"
+  chmod +x "$install_path"
+
+  # Update config file with dev_overrides
+  local backup_file=""
+  if [[ -f "$config_file" ]]; then
+    backup_file=$(backup_config "$config_file")
+  fi
+
+  local current_source="direct"
+  if [[ -f "$config_file" ]]; then
+    if grep -q "network_mirror" "$config_file" 2>/dev/null; then
+      current_source="network_mirror"
+    elif grep -q "filesystem_mirror" "$config_file" 2>/dev/null; then
+      current_source="filesystem_mirror"
+    fi
+  fi
+
+  local new_provider_installation
+  new_provider_installation=$(generate_provider_installation "$current_source" "$hostname" "" "$install_dir")
+
+  local plugin_cache_dir=""
+  if [[ -f "$config_file" ]]; then
+    plugin_cache_dir=$(grep '^plugin_cache_dir[[:space:]]*=' "$config_file" 2>/dev/null | sed 's/.*= *"\(.*\)".*/\1/' || true)
+  fi
+
+  local merged_content
+  merged_content=$(merge_config "$config_file" "$plugin_cache_dir" "$new_provider_installation")
+
+  local config_dir
+  config_dir=$(dirname "$config_file")
+  if [[ ! -d "$config_dir" ]]; then
+    mkdir -p "$config_dir"
+  fi
+
+  echo "$merged_content" > "$config_file"
+
+  local backup_json="null"
+  if [[ -n "$backup_file" ]]; then
+    backup_json="\"$(json_escape "$backup_file")\""
+  fi
+
+  cat <<EOF
+{
+  "installed": true,
+  "version": "$(json_escape "$version")",
+  "install_path": "$(json_escape "$install_path")",
+  "dev_override_dir": "$(json_escape "$install_dir")",
+  "config_file": "$(json_escape "$config_file")",
+  "backup_file": $backup_json,
+  "restore_commands": [
+    "bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh restore --backup $(json_escape "$backup_file")",
+    "rm -rf $(json_escape "${plugin_dir}/${hostname}/aliyun/alibabacloudstack/${version}")"
+  ]
+}
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# Command: restore
+# ---------------------------------------------------------------------------
+
+cmd_restore() {
+  local backup_file=""
+  local config_file=""
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --backup) backup_file="$2"; shift 2 ;;
+      --config-file) config_file="$2"; shift 2 ;;
+      *) shift ;;
+    esac
+  done
+
+  if [[ -z "$backup_file" ]]; then
+    cat <<EOF
+{"status":"error","error":"--backup is required"}
+EOF
+    exit 1
+  fi
+
+  if [[ ! -f "$backup_file" ]]; then
+    cat <<EOF
+{"status":"error","error":"Backup file not found: $(json_escape "$backup_file")"}
+EOF
+    exit 1
+  fi
+
+  if [[ -z "$config_file" ]]; then
+    # Try to infer from backup filename
+    config_file="${backup_file%.backup.*}"
+    if [[ ! "$config_file" =~ \.(terraformrc|tofurc|rc)$ ]]; then
+      cat <<EOF
+{"status":"error","error":"Cannot infer config file from backup name. Use --config-file."}
+EOF
+      exit 1
+    fi
+  fi
+
+  cp "$backup_file" "$config_file"
+
+  cat <<EOF
+{
+  "status": "success",
+  "config_file": "$(json_escape "$config_file")",
+  "restored_from": "$(json_escape "$backup_file")"
+}
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# Main entrypoint
+# ---------------------------------------------------------------------------
+
+main() {
+  if [[ $# -lt 1 ]]; then
+    echo "Usage: $0 <command> [options]" >&2
+    echo "Commands: detect, generate, validate-plugin-dir, check-mirror, verify-binary, install-dev, restore" >&2
+    exit 1
+  fi
+
+  local cmd="$1"
+  shift
+
+  case "$cmd" in
+    detect) cmd_detect "$@" ;;
+    generate) cmd_generate "$@" ;;
+    validate-plugin-dir) cmd_validate_plugin_dir "$@" ;;
+    check-mirror) cmd_check_mirror "$@" ;;
+    verify-binary) cmd_verify_binary "$@" ;;
+    install-dev) cmd_install_dev "$@" ;;
+    restore) cmd_restore "$@" ;;
+    *)
+      echo "Unknown command: $cmd" >&2
+      echo "Commands: detect, generate, validate-plugin-dir, check-mirror, verify-binary, install-dev, restore" >&2
+      exit 1
+      ;;
+  esac
+}
+
+main "$@"
