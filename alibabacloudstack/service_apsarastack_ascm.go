@@ -137,6 +137,11 @@ func (s *AscmService) DescribeAscmRamRoleForRoleid(id string) (role *AscmRoleDat
 			return nil, errmsgs.WrapErrorf(err, "Process Common Request Failed")
 		}
 		errmsg := errmsgs.GetBaseResponseErrorMessage(bresponse.BaseResponse)
+		// Only ascm.auth.EntityNotExist.Role should be treated as NotFound;
+		// InvalidAction.NotFound (API not registered) and other errors must be returned as-is.
+		if errmsgs.IsExpectedErrors(err, "ascm.auth.EntityNotExist.Role") {
+			return nil, errmsgs.WrapErrorf(err, errmsgs.NotFoundMsg, errmsgs.AlibabacloudStackSdkGoERROR)
+		}
 		return nil, errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_ascm_ram_role", request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
 	}
 
@@ -144,6 +149,17 @@ func (s *AscmService) DescribeAscmRamRoleForRoleid(id string) (role *AscmRoleDat
 	if err != nil {
 		return nil, errmsgs.WrapError(err)
 	}
+
+	// Validate business-level success indicators.
+	if !response.Success {
+		if strings.Contains(response.Code, "EntityNotExist") && strings.Contains(response.Code, "Role") {
+			return nil, errmsgs.GetNotFoundErrorFromString(response.Message)
+		}
+		if response.Code != "" && response.Code != "200" {
+			return nil, fmt.Errorf("GetRole business error: code=%s, message=%s, success=%v", response.Code, response.Message, response.Success)
+		}
+	}
+
 	return &response.Data, nil
 }
 

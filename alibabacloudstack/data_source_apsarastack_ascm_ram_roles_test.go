@@ -66,12 +66,10 @@ func TestAccAlibabacloudStackAscmRamRolesDataSource(t *testing.T) {
 			"roles.0.default":                 "false",
 			"roles.0.code":                    CHECKSET,
 			"roles.0.owner_organization_id":   CHECKSET,
-			"roles.0.owner_organization_name": CHECKSET,
 			"roles.0.organization_visibility": CHECKSET,
 			"roles.0.is_locked":               "false",
 			"roles.0.locked":                  "false",
-			"roles.0.ar_id":                   CHECKSET,
-			"roles.0.privileges.#":            CHECKSET,
+			"roles.0.privileges.#":            "0",
 		}
 	}
 

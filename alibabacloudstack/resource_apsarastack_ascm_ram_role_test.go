@@ -127,10 +127,10 @@ func TestAccAlibabacloudStackAscm_RamRoleRaw(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config: testAccConfig(map[string]interface{}{
-					"role_name":               name,
-					"description":             "TestRawRamRole",
-					"organization_visibility": "organizationVisibility.global",
-					"role_range":              "roleRange.rawRamRole",
+					"role_name":                   name,
+					"description":                 "TestRawRamRole",
+					"organization_visibility":     "organizationVisibility.global",
+					"role_range":                  "roleRange.rawRamRole",
 					"assume_role_policy_document": TfRawString(`"{\"Version\":\"1\",\"Statement\":[{\"Action\":\"sts:AssumeRole\",\"Effect\":\"Allow\",\"Principal\":{\"RAM\":[\"acs:ram::1234567890123456:root\"]}}]}"`),
 				}),
 				Check: resource.ComposeTestCheckFunc(

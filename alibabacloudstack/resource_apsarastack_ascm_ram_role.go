@@ -176,8 +176,8 @@ func resourceAlibabacloudStackAscmRamRoleCreate(d *schema.ResourceData, meta int
 
 	_, err := ascmService.DescribeAscmRamRole(name)
 	if err == nil {
-		return errmsgs.WrapErrorf(err, errmsgs.DefaultErrorMsg, "alibabacloudstack_ascm_ram_role", "role alreadyExist", errmsgs.AlibabacloudStackSdkGoERROR)
-	} else if err != nil && !errmsgs.NotFoundError(err) {
+		return errmsgs.Error("role alreadyExist")
+	} else if !errmsgs.NotFoundError(err) {
 		return errmsgs.WrapErrorf(err, errmsgs.DefaultErrorMsg, "alibabacloudstack_ascm_ram_role", "DescribeAscmRamRole", errmsgs.AlibabacloudStackSdkGoERROR)
 	}
 
@@ -229,11 +229,18 @@ func resourceAlibabacloudStackAscmRamRoleRead(d *schema.ResourceData, meta inter
 		return errmsgs.WrapError(err)
 	}
 
+	// Rename drift detection: if the role name returned by GetRole does not match
+	// the name stored in state, the resource has been modified outside Terraform.
+	if role.RoleName != did[0] {
+		d.SetId("")
+		return nil
+	}
+
 	organizationVisibility := role.OrganizationVisibility
 	if strings.Contains(organizationVisibility, "organizationVisibility.") {
 		organizationVisibility = strings.TrimPrefix(organizationVisibility, "organizationVisibility.")
 	}
-	d.Set("role_name", did[0])
+	d.Set("role_name", role.RoleName)
 	d.Set("organization_visibility", organizationVisibility)
 	d.Set("role_id", role.Id)
 	d.Set("role_range", role.RoleRange)
@@ -301,7 +308,7 @@ func resourceAlibabacloudStackAscmRamRoleUpdate(d *schema.ResourceData, meta int
 		if _, err := client.DoTeaRequest("POST", "ascm", "2019-05-10", "UpdateRoleInfo", "/ascm/auth/role/updateRoleInfo", nil, nil, requestBody); err != nil {
 			return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_ascm_ram_role", "UpdateRoleInfo", errmsgs.AlibabacloudStackSdkGoERROR)
 		}
-		d.SetId(fmt.Sprintf("%s:%s", d.Get("role_name"), d.Get("role_id")))
+		d.SetId(fmt.Sprintf("%s:%d", d.Get("role_name"), d.Get("role_id")))
 	}
 	return nil
 }
