@@ -138,89 +138,131 @@ backup_config() {
   echo "$backup_file"
 }
 
-# Detect the installation source type for a specific provider from existing config.
-# Returns: network_mirror, filesystem_mirror, or direct
-detect_source_for_provider() {
-  local config_file="$1"
-  local provider_addr="$2"
+# POSIX awk program that reports each install-method block resolving the
+# ApsaraStack provider, one TSV row per block:
+#   kind <TAB> covered <TAB> exact <TAB> url <TAB> path
+# covered means some include/exclude entry resolves the provider, including
+# wildcards such as registry.terraform.io/aliyun/*; exact means an entry names the
+# provider outright. url and path are read from the block itself. Only list text is
+# examined, so a mirror directory whose name merely contains alibabacloudstack is
+# not mistaken for a provider selector.
+AWK_SCAN_BLOCKS='
+BEGIN {
+  A1 = "registry.terraform.io/aliyun/alibabacloudstack"
+  A2 = "registry.opentofu.org/aliyun/alibabacloudstack"
+  in_block = 0
+  depth = 0
+  buf = ""
+  kind = ""
+  covered = 0
+  exact = 0
+}
 
-  if [[ ! -f "$config_file" ]]; then
-    echo "direct"
-    return
+function toregex(pat,   re) {
+  re = pat
+  gsub(/[\\.[+?(){}|^$]/, "\\\\&", re)
+  gsub(/\*/, ".*", re)
+  return "^" re "$"
+}
+
+function entry_covers(e,   re) {
+  gsub(/"/, "", e)
+  gsub(/^[ \t]+/, "", e)
+  gsub(/[ \t]+$/, "", e)
+  if (e == "") return 0
+  re = toregex(e)
+  if (A1 ~ re) return 1
+  if (A2 ~ re) return 1
+  return 0
+}
+
+function value(block, key,   v) {
+  if (match(block, key "[ \t]*=[ \t]*\"[^\"]*\"")) {
+    v = substr(block, RSTART, RLENGTH)
+    sub(/^[a-z]+[ \t]*=[ \t]*"/, "", v)
+    sub(/"$/, "", v)
+    return v
+  }
+  return ""
+}
+
+function flush(   rest, listtxt, e) {
+  if (!in_block) return
+  rest = buf
+  while (match(rest, /(include|exclude)[ \t]*=[ \t]*\[[^]]*\]/)) {
+    listtxt = substr(rest, RSTART, RLENGTH)
+    rest = substr(rest, RSTART + RLENGTH)
+    while (match(listtxt, /"[^"]*"/)) {
+      e = substr(listtxt, RSTART, RLENGTH)
+      listtxt = substr(listtxt, RSTART + RLENGTH)
+      if (entry_covers(e)) covered = 1
+      if (e == "\"" A1 "\"" || e == "\"" A2 "\"") exact = 1
+    }
+  }
+  if (covered) printf "%s\t%d\t%d\t%s\t%s\n", kind, covered, exact, value(buf, "url"), value(buf, "path")
+  in_block = 0
+  buf = ""
+  kind = ""
+  covered = 0
+  exact = 0
+}
+
+function scan(   i, c) {
+  for (i = 1; i <= length($0); i++) {
+    c = substr($0, i, 1)
+    if (c == "{") depth++
+    if (c == "}") depth--
+  }
+}
+
+function begin_block(t) {
+  flush()
+  in_block = 1
+  kind = t
+  buf = $0
+  depth = 0
+  scan()
+  if (depth <= 0) flush()
+}
+
+/^[ \t]*network_mirror[ \t]*\{/ { begin_block("network_mirror"); next }
+/^[ \t]*filesystem_mirror[ \t]*\{/ { begin_block("filesystem_mirror"); next }
+/^[ \t]*direct[ \t]*\{/ { begin_block("direct"); next }
+in_block { buf = buf "\n" $0; scan(); if (depth <= 0) flush(); next }
+END { flush() }
+'
+
+# Input: provider_installation inner content. Output: TSV rows, see AWK_SCAN_BLOCKS.
+scan_install_blocks() {
+  awk "$AWK_SCAN_BLOCKS"
+}
+
+# Report how the provider is currently installed: a line "kind<TAB>url-or-path",
+# where kind is network_mirror, filesystem_mirror, direct or none, plus the covered
+# mode "exact" or "glob". Prints "direct<TAB><TAB>none" when nothing matches.
+apsara_install_mode() {
+  local records kind value mode
+  records=$(printf '%s\n' "$1" | scan_install_blocks)
+  if [[ -z "$records" ]]; then
+    printf 'direct\t\tnone\n'
+    return 0
   fi
-
-  local pi_content
-  pi_content=$(extract_provider_installation "$config_file")
-  if [[ -z "$pi_content" ]]; then
-    echo "direct"
-    return
+  kind=$(printf '%s\n' "$records" | awk -F'\t' '$1!="direct" && $3==1 {print $1; exit}')
+  mode=exact
+  if [[ -z "$kind" ]]; then
+    kind=$(printf '%s\n' "$records" | awk -F'\t' '$1!="direct" {print $1; exit}')
+    mode=glob
   fi
-
-  # Check if provider_addr appears inside a network_mirror block
-  local in_block=0
-  local depth=0
-  local has_provider=0
-  local block_type=""
-
-  while IFS= read -r line; do
-    if [[ "$line" =~ ^[[:space:]]*network_mirror[[:space:]]*\{ ]]; then
-      in_block=1; depth=0; has_provider=0; block_type="network_mirror"
-      for ((i=0; i<${#line}; i++)); do
-        local c="${line:$i:1}"
-        if [[ "$c" == "{" ]]; then ((depth++)); fi
-        if [[ "$c" == "}" ]]; then ((depth--)); fi
-      done
-      if [[ "$line" == *"$provider_addr"* ]]; then
-        has_provider=1
-      fi
-      if [[ "$depth" -le 0 ]]; then
-        in_block=0
-        if [[ "$has_provider" == 1 ]]; then
-          echo "$block_type"
-          return
-        fi
-      fi
-      continue
-    fi
-    if [[ "$line" =~ ^[[:space:]]*filesystem_mirror[[:space:]]*\{ ]]; then
-      in_block=1; depth=0; has_provider=0; block_type="filesystem_mirror"
-      for ((i=0; i<${#line}; i++)); do
-        local c="${line:$i:1}"
-        if [[ "$c" == "{" ]]; then ((depth++)); fi
-        if [[ "$c" == "}" ]]; then ((depth--)); fi
-      done
-      if [[ "$line" == *"$provider_addr"* ]]; then
-        has_provider=1
-      fi
-      if [[ "$depth" -le 0 ]]; then
-        in_block=0
-        if [[ "$has_provider" == 1 ]]; then
-          echo "$block_type"
-          return
-        fi
-      fi
-      continue
-    fi
-    if [[ "$in_block" == 1 ]]; then
-      for ((i=0; i<${#line}; i++)); do
-        local c="${line:$i:1}"
-        if [[ "$c" == "{" ]]; then ((depth++)); fi
-        if [[ "$c" == "}" ]]; then ((depth--)); fi
-      done
-      if [[ "$line" == *"$provider_addr"* ]]; then
-        has_provider=1
-      fi
-      if [[ "$depth" -le 0 ]]; then
-        in_block=0
-        if [[ "$has_provider" == 1 ]]; then
-          echo "$block_type"
-          return
-        fi
-      fi
-    fi
-  done <<< "$pi_content"
-
-  echo "direct"
+  if [[ -z "$kind" ]]; then
+    printf 'direct\t\tnone\n'
+    return 0
+  fi
+  if [[ "$kind" = network_mirror ]]; then
+    value=$(printf '%s\n' "$records" | awk -F'\t' -v k="$kind" '$1==k {print $4; exit}')
+  else
+    value=$(printf '%s\n' "$records" | awk -F'\t' -v k="$kind" '$1==k {print $5; exit}')
+  fi
+  printf '%s\t%s\t%s\n' "$kind" "$value" "$mode"
 }
 
 # Generate provider_installation block.
@@ -298,6 +340,15 @@ EOF
 EOF
       fi
       ;;
+    none)
+      if [[ -n "$extra_excludes" ]]; then
+        cat <<EOF
+  direct {
+    exclude = [${extra_excludes}]
+  }
+EOF
+      fi
+      ;;
   esac
 
   cat <<EOF
@@ -309,54 +360,29 @@ EOF
 # Input: block content (with wrapping braces)
 # Output: trimmed block, or nothing when no include/exclude list survives -
 # a method without a list matches every provider and would hijack other installs.
+# A broad pattern such as registry.terraform.io/aliyun/* stays put because dropping
+# it would widen or change the user's scope for unrelated providers.
 trim_apsara_from_block() {
   local block="$1"
 
+  APSARA_EXACT="registry.terraform.io/aliyun/alibabacloudstack
+registry.opentofu.org/aliyun/alibabacloudstack" \
+  export APSARA_EXACT
   printf '%s\n' "$block" | perl -0777 -ne '
+    my %drop = map { $_ => 1 } split /\n/, $ENV{APSARA_EXACT};
     my $t = $_;
     $t =~ s{\[([^\]]*)\]}{
-      my @keep = grep { $_ =~ /"[^"]+"/ && $_ !~ /alibabacloudstack/ }
-                 split /,/, $1;
-      s/^\s+|\s+$//g for @keep;
+      my @keep;
+      for my $e (split /,/, $1) {
+        $e =~ s/^\s+|\s+$//g;
+        next unless $e =~ /^"[^"]+"$/;
+        (my $bare = $e) =~ s/^"|"$//g;
+        next if $drop{$bare};
+        push @keep, $e;
+      }
       scalar(@keep) ? "[" . join(", ", @keep) . "]" : "[]";
     }ge;
     print $t if $t =~ /(include|exclude)\s*=\s*\[[^\]]+\]/;
-  '
-}
-
-# Emit only the install-method blocks whose list mentions alibabacloudstack.
-# Input: provider_installation inner content
-# Output: matching blocks, used to inherit url/path from the replaced block only.
-select_apsara_blocks() {
-  awk '
-    function flush(   i, d) {
-      if (in_block && buf ~ /alibabacloudstack/) print buf
-      in_block = 0
-      buf = ""
-    }
-    function scan(   i, c) {
-      for (i = 1; i <= length($0); i++) {
-        c = substr($0, i, 1)
-        if (c == "{") depth++
-        if (c == "}") depth--
-      }
-    }
-    /^[[:space:]]*(network_mirror|filesystem_mirror|direct)[[:space:]]*\{/ {
-      flush()
-      in_block = 1
-      buf = $0
-      depth = 0
-      scan()
-      if (depth <= 0) flush()
-      next
-    }
-    in_block {
-      buf = buf "\n" $0
-      scan()
-      if (depth <= 0) flush()
-      next
-    }
-    END { flush() }
   '
 }
 
@@ -505,48 +531,6 @@ trim_apsara_from_pi_content() {
     # Not in any block
     echo "$line"
   done <<< "$content"
-}
-
-# Extract mirror url from network_mirror block in provider_installation inner content.
-extract_mirror_url() {
-  awk '
-    /^[[:space:]]*network_mirror[[:space:]]*\{/ { in_block=1; depth=0 }
-    in_block {
-      for (i=1; i<=length($0); i++) {
-        c=substr($0,i,1)
-        if (c=="{") depth++
-        if (c=="}") depth--
-      }
-      if ($0 ~ /url[[:space:]]*=/) {
-        gsub(/.*url[[:space:]]*=[[:space:]]*"/, "", $0)
-        gsub(/".*/, "", $0)
-        print $0
-        exit
-      }
-      if (depth <= 0) { in_block=0 }
-    }
-  '
-}
-
-# Extract path from filesystem_mirror block in provider_installation inner content.
-extract_filesystem_mirror_path_from_pi() {
-  awk '
-    /^[[:space:]]*filesystem_mirror[[:space:]]*\{/ { in_block=1; depth=0 }
-    in_block {
-      for (i=1; i<=length($0); i++) {
-        c=substr($0,i,1)
-        if (c=="{") depth++
-        if (c=="}") depth--
-      }
-      if ($0 ~ /path[[:space:]]*=/) {
-        gsub(/.*path[[:space:]]*=[[:space:]]*"/, "", $0)
-        gsub(/".*/, "", $0)
-        print $0
-        exit
-      }
-      if (depth <= 0) { in_block=0 }
-    }
-  '
 }
 
 # Remove old direct blocks only when they are safe to fold into the generated one.
@@ -792,6 +776,7 @@ cmd_generate() {
   local mirror_url=""
   local dry_run="false"
   local config_file=""
+  local note_message=""
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -825,23 +810,31 @@ EOF
   if [[ -f "$config_file" ]]; then
     old_pi=$(extract_provider_installation "$config_file")
   fi
-  local apsara_pi=""
+  local covered_mode=""
+  local effective_source="$source"
   if [[ -n "$old_pi" ]]; then
-    apsara_pi=$(printf '%s\n' "$old_pi" | select_apsara_blocks)
-  fi
-
-  if [[ -z "$mirror_url" && "$source" == "network_mirror" && -n "$apsara_pi" ]]; then
-    mirror_url=$(printf '%s\n' "$apsara_pi" | extract_mirror_url)
-  fi
-  if [[ -z "$filesystem_mirror_path" && "$source" == "filesystem_mirror" && -n "$apsara_pi" ]]; then
-    filesystem_mirror_path=$(printf '%s\n' "$apsara_pi" | extract_filesystem_mirror_path_from_pi)
+    local mode_line mode_kind mode_value
+    mode_line=$(apsara_install_mode "$old_pi")
+    mode_kind=$(printf '%s' "$mode_line" | cut -f1)
+    mode_value=$(printf '%s' "$mode_line" | cut -f2)
+    covered_mode=$(printf '%s' "$mode_line" | cut -f3)
+    if [[ "$mode_kind" = network_mirror && -z "$mirror_url" ]]; then
+      mirror_url="$mode_value"
+    fi
+    if [[ "$mode_kind" = filesystem_mirror && -z "$filesystem_mirror_path" ]]; then
+      filesystem_mirror_path="$mode_value"
+    fi
+    if [[ "$covered_mode" = glob && "$mode_kind" = "$source" ]]; then
+      effective_source="none"
+      note_message="existing $mode_kind block already resolves alibabacloudstack through a wildcard; nothing to add"
+    fi
   fi
   local extra_excludes=""
   if [[ -n "$old_pi" ]]; then
     extra_excludes=$(old_direct_excludes "$old_pi")
   fi
 
-  if [[ "$source" == "filesystem_mirror" && -n "$filesystem_mirror_path" && ! -d "$filesystem_mirror_path" ]]; then
+  if [[ "$source" == "filesystem_mirror" && "$effective_source" != "none" && -n "$filesystem_mirror_path" && ! -d "$filesystem_mirror_path" ]]; then
     cat <<EOF
 {"status":"error","error":"filesystem_mirror path does not exist: $(json_escape "$filesystem_mirror_path"). Create it and populate the mirror, or pass an existing directory."}
 EOF
@@ -849,7 +842,7 @@ EOF
   fi
 
   local new_provider_installation
-  new_provider_installation=$(generate_provider_installation "$source" "$hostname" "$filesystem_mirror_path" "$dev_override_dir" "$mirror_url" "$extra_excludes")
+  new_provider_installation=$(generate_provider_installation "$effective_source" "$hostname" "$filesystem_mirror_path" "$dev_override_dir" "$mirror_url" "$extra_excludes")
 
   local merged_content
   merged_content=$(merge_config "$config_file" "$plugin_cache_dir" "$new_provider_installation")
@@ -919,11 +912,12 @@ EOF
   "config_file": "$(json_escape "$config_file")",
   "backup_file": $backup_json,
   "tool": "$(json_escape "$tool")",
-  "provider_source": "$(json_escape "$source")",
+  "provider_source": "$(json_escape "$effective_source")",
   "plugin_cache_dir": "$(json_escape "$plugin_cache_dir")",
   "filesystem_mirror_path": "$(json_escape "$filesystem_mirror_path")",
   "mirror_url": "$(json_escape "$mirror_url")",
   "dev_override_dir": "$(json_escape "$dev_override_dir")",
+  "note": "$(json_escape "${note_message:-}")",
   "warnings": $warnings_json
 }
 EOF
@@ -1264,31 +1258,36 @@ EOF
 
   local install_dir="${install_base_dir}/${hostname}/aliyun/alibabacloudstack/${version}/${os_arch}"
   local install_path="${install_dir}/terraform-provider-alibabacloudstack_v${version}"
-  local provider_addr="${hostname}/aliyun/alibabacloudstack"
 
   local old_pi=""
   if [[ -f "$config_file" ]]; then
     old_pi=$(extract_provider_installation "$config_file")
   fi
-  local current_source
-  current_source=$(detect_source_for_provider "$config_file" "$provider_addr")
-
-  local apsara_pi=""
+  local current_mode=""
+  local current_source="direct"
   if [[ -n "$old_pi" ]]; then
-    apsara_pi=$(printf '%s\n' "$old_pi" | select_apsara_blocks)
+    local mode_line
+    mode_line=$(apsara_install_mode "$old_pi")
+    current_source=$(printf '%s' "$mode_line" | cut -f1)
+    current_mode=$(printf '%s' "$mode_line" | cut -f3)
   fi
 
-  if [[ -z "$mirror_url" && "$current_source" == "network_mirror" && -n "$apsara_pi" ]]; then
-    mirror_url=$(printf '%s\n' "$apsara_pi" | extract_mirror_url)
+  local generator_source="$current_source"
+  if [[ "$current_mode" = glob && "$current_source" = filesystem_mirror && -z "$filesystem_mirror_path" ]]; then
+    generator_source="none"
   fi
 
-  if [[ -z "$filesystem_mirror_path" && "$current_source" == "filesystem_mirror" && -n "$apsara_pi" ]]; then
-    filesystem_mirror_path=$(printf '%s\n' "$apsara_pi" | extract_filesystem_mirror_path_from_pi)
-    if [[ -n "$filesystem_mirror_path" ]]; then
-      install_base_dir="$filesystem_mirror_path"
-      install_dir="${install_base_dir}/${hostname}/aliyun/alibabacloudstack/${version}/${os_arch}"
-      install_path="${install_dir}/terraform-provider-alibabacloudstack_v${version}"
-    fi
+  if [[ -z "$mirror_url" && "$current_source" == network_mirror && "$current_mode" == exact ]]; then
+    mirror_url=$(printf '%s\n' "$old_pi" | scan_install_blocks | awk -F'\t' '$1=="network_mirror"{print $4; exit}')
+  fi
+
+  if [[ -z "$filesystem_mirror_path" && "$current_source" == filesystem_mirror && "$current_mode" == exact ]]; then
+    filesystem_mirror_path=$(printf '%s\n' "$old_pi" | scan_install_blocks | awk -F'\t' '$1=="filesystem_mirror"{print $5; exit}')
+  fi
+  if [[ -n "$filesystem_mirror_path" ]]; then
+    install_base_dir="$filesystem_mirror_path"
+    install_dir="${install_base_dir}/${hostname}/aliyun/alibabacloudstack/${version}/${os_arch}"
+    install_path="${install_dir}/terraform-provider-alibabacloudstack_v${version}"
   fi
 
   local extra_excludes=""
@@ -1297,7 +1296,7 @@ EOF
   fi
 
   local new_provider_installation
-  new_provider_installation=$(generate_provider_installation "$current_source" "$hostname" "$filesystem_mirror_path" "$install_dir" "$mirror_url" "$extra_excludes")
+  new_provider_installation=$(generate_provider_installation "$generator_source" "$hostname" "$filesystem_mirror_path" "$install_dir" "$mirror_url" "$extra_excludes")
 
   local plugin_cache_dir=""
   if [[ -f "$config_file" ]]; then
