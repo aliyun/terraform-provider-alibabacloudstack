@@ -42,15 +42,15 @@ func TestAccAlibabacloudStackAscm_RamRoleBasic(t *testing.T) {
 					testAccCheck(map[string]string{
 						"role_name":               name,
 						"description":             "TestRole",
-						"organization_visibility": CHECKSET,
+						"organization_visibility": "global",
 						"role_range":              "roleRange.allOrganizations",
 						"role_id":                 CHECKSET,
 						"code":                    CHECKSET,
-						"active":                  CHECKSET,
-						"default":                 CHECKSET,
-						"enable":                  CHECKSET,
-						"is_locked":               CHECKSET,
-						"locked":                  CHECKSET,
+						"active":                  "true",
+						"default":                 "false",
+						"enable":                  "true",
+						"is_locked":               "false",
+						"locked":                  "false",
 						"owner_organization_id":   CHECKSET,
 						"owner_organization_name": CHECKSET,
 						"role_type":               CHECKSET,
@@ -76,15 +76,15 @@ func TestAccAlibabacloudStackAscm_RamRoleBasic(t *testing.T) {
 					testAccCheck(map[string]string{
 						"role_name":               name,
 						"description":             "TestRole",
-						"organization_visibility": CHECKSET,
+						"organization_visibility": "global",
 						"role_range":              "roleRange.userGroup",
 						"role_id":                 CHECKSET,
 						"code":                    CHECKSET,
-						"active":                  CHECKSET,
-						"default":                 CHECKSET,
-						"enable":                  CHECKSET,
-						"is_locked":               CHECKSET,
-						"locked":                  CHECKSET,
+						"active":                  "true",
+						"default":                 "false",
+						"enable":                  "true",
+						"is_locked":               "false",
+						"locked":                  "false",
 						"owner_organization_id":   CHECKSET,
 						"owner_organization_name": CHECKSET,
 						"role_type":               CHECKSET,
@@ -104,26 +104,121 @@ func TestAccAlibabacloudStackAscm_RamRoleBasic(t *testing.T) {
 	})
 }
 
+func TestAccAlibabacloudStackAscm_RamRoleRaw(t *testing.T) {
+	var v *AscmRoleData
+	resourceId := "alibabacloudstack_ascm_ram_role.default"
+	ra := resourceAttrInit(resourceId, ascmramroleRoleRawMap)
+	serviceFunc := func() interface{} {
+		return &AscmService{testAccProvider.Meta().(*connectivity.AlibabacloudStackClient)}
+	}
+	rc := resourceCheckInit(resourceId, &v, serviceFunc)
+	rac := resourceAttrCheckInit(rc, ra)
+	testAccCheck := rac.resourceAttrMapUpdateSet()
+	rand := getAccTestRandInt(10000, 20000)
+	name := fmt.Sprintf("tf-ascmramrole-raw%v", rand)
+	testAccConfig := resourceTestAccConfigFunc(resourceId, name, testascmramroleconfigbasic)
+	ResourceTest(t, resource.TestCase{
+		PreCheck: func() {
+			testAccPreCheck(t, resourceId)
+		},
+		IDRefreshName: resourceId,
+		Providers:     testAccProviders,
+		CheckDestroy:  rac.checkResourceDestroy(),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"role_name":               name,
+					"description":             "TestRawRamRole",
+					"organization_visibility": "organizationVisibility.global",
+					"role_range":              "roleRange.rawRamRole",
+					"assume_role_policy_document": TfRawString(`jsonencode({
+					  Version = "1"
+					  Statement = [{
+					    Action = "sts:AssumeRole"
+					    Effect = "Allow"
+					    Principal = {
+					      RAM = ["acs:ram::${data.alibabacloudstack_account.current.id}:root"]
+					    }
+					  }]
+					})`),
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"role_name":                   name,
+						"description":                 "TestRawRamRole",
+						"organization_visibility":     "global",
+						"role_range":                  "roleRange.rawRamRole",
+						"assume_role_policy_document": CHECKSET,
+						"role_id":                     CHECKSET,
+						"code":                        CHECKSET,
+						"active":                      "true",
+						"default":                     "false",
+						"enable":                      "true",
+						"is_locked":                   "false",
+						"locked":                      "false",
+						"owner_organization_id":       CHECKSET,
+						"owner_organization_name":     CHECKSET,
+						"role_type":                   CHECKSET,
+						"ar_id":                       CHECKSET,
+						"ram_role":                    CHECKSET,
+						"privileges.#":                CHECKSET,
+					}),
+				),
+			},
+			{
+				ResourceName:            resourceId,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{},
+			},
+		},
+	})
+}
+
 func testascmramroleconfigbasic(name string) string {
 	return fmt.Sprintf(`
 variable "name" {
   default = "%s"
 }
+
+data "alibabacloudstack_account" "current" {
+}
 `, name)
+}
+
+var ascmramroleRoleRawMap = map[string]string{
+	"role_name":                   CHECKSET,
+	"description":                 "TestRawRamRole",
+	"organization_visibility":     "global",
+	"role_range":                  "roleRange.rawRamRole",
+	"assume_role_policy_document": CHECKSET,
+	"role_id":                     CHECKSET,
+	"code":                        CHECKSET,
+	"active":                      "true",
+	"default":                     "false",
+	"enable":                      "true",
+	"is_locked":                   "false",
+	"locked":                      "false",
+	"owner_organization_id":       CHECKSET,
+	"owner_organization_name":     CHECKSET,
+	"role_type":                   CHECKSET,
+	"ar_id":                       CHECKSET,
+	"ram_role":                    CHECKSET,
+	"privileges.#":                CHECKSET,
 }
 
 var ascmramroleRoleBasicMap = map[string]string{
 	"role_name":               CHECKSET,
-	"description":             CHECKSET,
-	"organization_visibility": CHECKSET,
+	"description":             "TestRole",
+	"organization_visibility": "global",
 	"role_range":              CHECKSET,
 	"role_id":                 CHECKSET,
 	"code":                    CHECKSET,
-	"active":                  CHECKSET,
-	"default":                 CHECKSET,
-	"enable":                  CHECKSET,
-	"is_locked":               CHECKSET,
-	"locked":                  CHECKSET,
+	"active":                  "true",
+	"default":                 "false",
+	"enable":                  "true",
+	"is_locked":               "false",
+	"locked":                  "false",
 	"owner_organization_id":   CHECKSET,
 	"owner_organization_name": CHECKSET,
 	"role_type":               CHECKSET,

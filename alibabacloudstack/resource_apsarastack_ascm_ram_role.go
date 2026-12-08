@@ -191,7 +191,6 @@ func resourceAlibabacloudStackAscmRamRoleCreate(d *schema.ResourceData, meta int
 	if assumeRolePolicyDocument != "" {
 		requestBody["assumeRolePolicyDocument"] = assumeRolePolicyDocument
 	}
-
 	bresponse, err := client.DoTeaRequest("POST", "ascm", "2019-05-10", "CreateRole", "/ascm/auth/role/createRole", nil, nil, requestBody)
 	addDebug("CreateRole", bresponse, requestBody, nil)
 	if err != nil {
