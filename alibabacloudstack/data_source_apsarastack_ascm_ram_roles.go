@@ -233,6 +233,7 @@ func dataSourceAlibabacloudStackAscmRolesRead(d *schema.ResourceData, meta inter
 	idsMap := getIdsStringFilter(d)
 	var ids []string
 	var s []map[string]interface{}
+	ascmservice := AscmService{client}
 	for _, rg := range data {
 		roleid := fmt.Sprintf("%s:%d", rg.RoleName, rg.ID)
 		if r != nil && !r.MatchString(rg.RoleName) {
@@ -266,6 +267,43 @@ func dataSourceAlibabacloudStackAscmRolesRead(d *schema.ResourceData, meta inter
 			"code":                        rg.Code,
 			"assume_role_policy_document": rg.AssumeRolePolicyDocument,
 			"organization_visibility":     rg.OrganizationVisibility,
+		}
+		// Best-effort enrichment with GetRole; skip silently on failure
+		// to maintain compatibility with environments where GetRole is not registered.
+		ramRole, err := ascmservice.DescribeAscmRamRoleForRoleid(roleid)
+		if err == nil {
+			mapping["assume_role_policy_document"] = ramRole.AssumeRolePolicyDocument
+			mapping["owner_organization_name"] = ramRole.OwnerOrganizationName
+			mapping["is_locked"] = ramRole.IsLocked
+			mapping["locked"] = ramRole.Locked
+			mapping["ar_id"] = ramRole.ArId
+			privileges := make([]map[string]interface{}, 0, len(ramRole.Privileges))
+			for _, p := range ramRole.Privileges {
+				privilegeMap := map[string]interface{}{
+					"code": p.Code,
+					"name": p.Name,
+				}
+				structures := make([]map[string]interface{}, 0, len(p.PrivilegeStructures))
+				for _, s := range p.PrivilegeStructures {
+					structureMap := map[string]interface{}{
+						"code": s.Code,
+						"name": s.Name,
+					}
+					groups := make([]map[string]interface{}, 0, len(s.PrivilegeGroups))
+					for _, g := range s.PrivilegeGroups {
+						groups = append(groups, map[string]interface{}{
+							"code": g.Code,
+							"name": g.Name,
+							"type": g.Type,
+						})
+					}
+					structureMap["privilege_groups"] = groups
+					structures = append(structures, structureMap)
+				}
+				privilegeMap["privilege_structures"] = structures
+				privileges = append(privileges, privilegeMap)
+			}
+			mapping["privileges"] = privileges
 		}
 		ids = append(ids, roleid)
 		s = append(s, mapping)

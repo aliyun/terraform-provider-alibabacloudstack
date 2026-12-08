@@ -139,10 +139,12 @@ func (s *AscmService) DescribeAscmRamRoleForRoleid(id string) (role *AscmRoleDat
 		errmsg := errmsgs.GetBaseResponseErrorMessage(bresponse.BaseResponse)
 		// Only ascm.auth.EntityNotExist.Role should be treated as NotFound;
 		// InvalidAction.NotFound (API not registered) and other errors must be returned as-is.
+		// Wrap non-EntityNotExist errors with a ProviderError whose code does NOT contain
+		// ".NotFound" to prevent NotFoundError() false positives on the caller side.
 		if errmsgs.IsExpectedErrors(err, "ascm.auth.EntityNotExist.Role") {
 			return nil, errmsgs.WrapErrorf(err, errmsgs.NotFoundMsg, errmsgs.AlibabacloudStackSdkGoERROR)
 		}
-		return nil, errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_ascm_ram_role", request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
+		return nil, errmsgs.WrapErrorf(errmsgs.GetRequestFailedError(errmsg), errmsgs.RequestV1ErrorMsg, "alibabacloudstack_ascm_ram_role", request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
 	}
 
 	err = json.Unmarshal(bresponse.GetHttpContentBytes(), &response)

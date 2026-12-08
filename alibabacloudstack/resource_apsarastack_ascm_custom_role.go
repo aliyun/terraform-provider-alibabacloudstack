@@ -228,23 +228,36 @@ func resourceAlibabacloudStackAscmRoleRead(d *schema.ResourceData, meta interfac
 	ascmService := AscmService{client}
 	did := strings.Split(d.Id(), COLON_SEPARATED)
 
-	// Use GetRole API as the primary source for accurate end-state determination.
+	// Primary: try GetRole for accurate end-state and enriched fields.
 	role, err := ascmService.DescribeAscmRamRoleForRoleid(d.Id())
-	if err != nil {
-		if errmsgs.NotFoundError(err) {
+	if err == nil {
+		// Rename drift detection.
+		if role.RoleName != did[0] {
 			d.SetId("")
 			return nil
 		}
-		return errmsgs.WrapError(err)
+		return setAscmCustomRoleFromGetRole(d, role)
 	}
 
-	// Rename drift detection: if the role name returned by GetRole does not match
-	// the name stored in state, the resource has been modified outside Terraform.
-	if role.RoleName != did[0] {
+	// Only ascm.auth.EntityNotExist.Role means the role is truly gone.
+	if errmsgs.IsExpectedErrors(err, "ascm.auth.EntityNotExist.Role") {
 		d.SetId("")
 		return nil
 	}
 
+	// Fallback: GetRole may not be registered on older environments.
+	object, errFallback := ascmService.DescribeAscmCustomRole(d.Id())
+	if errFallback != nil {
+		if errmsgs.NotFoundError(errFallback) {
+			d.SetId("")
+			return nil
+		}
+		return errmsgs.WrapError(errFallback)
+	}
+	return setAscmCustomRoleFromListRoles(d, object)
+}
+
+func setAscmCustomRoleFromGetRole(d *schema.ResourceData, role *AscmRoleDataForGet) error {
 	d.Set("role_name", role.RoleName)
 	d.Set("organization_visibility", role.OrganizationVisibility)
 	d.Set("role_id", role.Id)
@@ -262,7 +275,6 @@ func resourceAlibabacloudStackAscmRoleRead(d *schema.ResourceData, meta interfac
 	d.Set("ar_id", role.ArId)
 	d.Set("ram_role", role.RAMRole)
 
-	// Populate the detailed privilege nested structure.
 	privilegeDetails := make([]map[string]interface{}, 0, len(role.Privileges))
 	for _, p := range role.Privileges {
 		privilegeMap := map[string]interface{}{
@@ -290,6 +302,33 @@ func resourceAlibabacloudStackAscmRoleRead(d *schema.ResourceData, meta interfac
 		privilegeDetails = append(privilegeDetails, privilegeMap)
 	}
 	d.Set("privilege_details", privilegeDetails)
+	return nil
+}
+
+func setAscmCustomRoleFromListRoles(d *schema.ResourceData, object *AscmCustomRole) error {
+	if len(object.Data) == 0 {
+		d.SetId("")
+		return nil
+	}
+	role := object.Data[0]
+	d.Set("role_name", role.RoleName)
+	d.Set("organization_visibility", role.OrganizationVisibility)
+	d.Set("role_id", role.ID)
+	d.Set("description", role.Description)
+	d.Set("role_range", role.RoleRange)
+	d.Set("code", role.Code)
+	d.Set("active", role.Active)
+	d.Set("default", role.Default)
+	d.Set("enable", role.Enable)
+	d.Set("owner_organization_id", role.OwnerOrganizationID)
+	d.Set("role_type", role.RoleType)
+	d.Set("ram_role", role.RAMRole)
+	// Fields only available via GetRole remain at zero values.
+	d.Set("is_locked", false)
+	d.Set("locked", false)
+	d.Set("owner_organization_name", "")
+	d.Set("ar_id", "")
+	d.Set("privilege_details", make([]map[string]interface{}, 0))
 	return nil
 }
 

@@ -219,23 +219,37 @@ func resourceAlibabacloudStackAscmRamRoleRead(d *schema.ResourceData, meta inter
 	ascmService := AscmService{client}
 	did := strings.Split(d.Id(), COLON_SEPARATED)
 
-	// Use GetRole API as the primary source for accurate end-state determination.
+	// Primary: try GetRole for accurate end-state and enriched fields.
 	role, err := ascmService.DescribeAscmRamRoleForRoleid(d.Id())
-	if err != nil {
-		if errmsgs.NotFoundError(err) {
+	if err == nil {
+		// Rename drift detection.
+		if role.RoleName != did[0] {
 			d.SetId("")
 			return nil
 		}
-		return errmsgs.WrapError(err)
+		return setAscmRamRoleFromGetRole(d, role)
 	}
 
-	// Rename drift detection: if the role name returned by GetRole does not match
-	// the name stored in state, the resource has been modified outside Terraform.
-	if role.RoleName != did[0] {
+	// Only ascm.auth.EntityNotExist.Role means the role is truly gone.
+	if errmsgs.IsExpectedErrors(err, "ascm.auth.EntityNotExist.Role") {
 		d.SetId("")
 		return nil
 	}
 
+	// Fallback: GetRole may not be registered on older environments
+	// (v3.16.x / v3.18.0~3.18.3). Use ListRoles to maintain compatibility.
+	object, errFallback := ascmService.DescribeAscmRamRole(d.Id())
+	if errFallback != nil {
+		if errmsgs.NotFoundError(errFallback) {
+			d.SetId("")
+			return nil
+		}
+		return errmsgs.WrapError(errFallback)
+	}
+	return setAscmRamRoleFromListRoles(d, object)
+}
+
+func setAscmRamRoleFromGetRole(d *schema.ResourceData, role *AscmRoleDataForGet) error {
 	organizationVisibility := role.OrganizationVisibility
 	if strings.Contains(organizationVisibility, "organizationVisibility.") {
 		organizationVisibility = strings.TrimPrefix(organizationVisibility, "organizationVisibility.")
@@ -285,6 +299,33 @@ func resourceAlibabacloudStackAscmRamRoleRead(d *schema.ResourceData, meta inter
 		privileges = append(privileges, privilegeMap)
 	}
 	d.Set("privileges", privileges)
+	return nil
+}
+
+func setAscmRamRoleFromListRoles(d *schema.ResourceData, object *AscmRoleData) error {
+	organizationVisibility := object.OrganizationVisibility
+	if strings.Contains(organizationVisibility, "organizationVisibility.") {
+		organizationVisibility = strings.TrimPrefix(organizationVisibility, "organizationVisibility.")
+	}
+	d.Set("role_name", object.RoleName)
+	d.Set("organization_visibility", organizationVisibility)
+	d.Set("role_id", object.ID)
+	d.Set("role_range", object.RoleRange)
+	d.Set("assume_role_policy_document", object.AssumeRolePolicyDocument)
+	d.Set("description", object.Description)
+	d.Set("code", object.Code)
+	d.Set("active", object.Active)
+	d.Set("default", object.Default)
+	d.Set("enable", object.Enable)
+	d.Set("owner_organization_id", object.OwnerOrganizationID)
+	d.Set("role_type", object.RoleType)
+	d.Set("ram_role", object.RAMRole)
+	// Fields only available via GetRole remain at zero values.
+	d.Set("is_locked", false)
+	d.Set("locked", false)
+	d.Set("owner_organization_name", "")
+	d.Set("ar_id", "")
+	d.Set("privileges", make([]map[string]interface{}, 0))
 	return nil
 }
 
