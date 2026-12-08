@@ -78,6 +78,10 @@ bash "$SKILL_DIR/scripts/setup-terraformrc.sh" restore \
 | `install-dev` | Install dev provider binary and update config; `--force` skips validation |
 | `restore` | Restore config from backup |
 
+## Limitations
+
+- `network_mirror` applies to Terraform only. The Alibaba Cloud mirror stores the `registry.terraform.io` tree, while OpenTofu resolves this provider under `registry.opentofu.org`, so the script rejects `--tool tofu --source network_mirror`; use `direct` or `filesystem_mirror` with OpenTofu.
+
 ## Compatibility
 
 - **Terraform** >= 0.13

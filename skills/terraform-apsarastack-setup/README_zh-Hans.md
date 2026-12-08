@@ -30,22 +30,39 @@ terraform-apsarastack-setup/
 └── TEST_REPORT.md                    # 验收测试报告
 ```
 
-## 快速开始
+## 安装
+
+把本目录放入技能根目录即可，Agent 通过 `SKILL.md` 加载。
 
 ```bash
+# Qoder
+cp -r skills/terraform-apsarastack-setup ~/.qoder/skills/
+# 或 Claude Code
+cp -r skills/terraform-apsarastack-setup ~/.claude/skills/
+```
+
+## 快速开始
+
+先设置 `SKILL_DIR` 指向技能实际所在目录，`SKILL.md` 中的示例同样使用该变量。
+
+```bash
+SKILL_DIR="$HOME/.qoder/skills/terraform-apsarastack-setup"
+# 直接在仓库内运行时使用：
+# SKILL_DIR="$PWD/skills/terraform-apsarastack-setup"
+
 # 1. 检测环境
-bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh detect
+bash "$SKILL_DIR/scripts/setup-terraformrc.sh" detect
 
 # 2. 生成配置（阿里云镜像）
-bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh generate \
+bash "$SKILL_DIR/scripts/setup-terraformrc.sh" generate \
   --tool terraform --source network_mirror --plugin-cache-dir ~/.terraform.d/plugin-cache
 
 # 3. 安装本地开发 Provider
-bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh install-dev \
+bash "$SKILL_DIR/scripts/setup-terraformrc.sh" install-dev \
   --binary /path/to/terraform-provider-alibabacloudstack --version 3.18.0
 
 # 4. 从备份恢复
-bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh restore \
+bash "$SKILL_DIR/scripts/setup-terraformrc.sh" restore \
   --backup ~/.terraformrc.backup.20261203_143052
 ```
 
@@ -54,12 +71,16 @@ bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh restore \
 | 命令 | 说明 |
 |---------|-------------|
 | `detect` | 检测环境并输出 JSON 摘要 |
-| `generate` | 生成或更新 `.terraformrc` / `.tofurc` |
-| `validate-plugin-dir` | 验证插件目录权限 |
+| `generate` | 生成或更新 `.terraformrc` / `.tofurc`；支持 `--mirror-url`、`--filesystem-mirror-path`、`--plugin-cache-dir` |
+| `validate-plugin-dir` | 验证插件目录权限；支持 `--create-if-missing` |
 | `check-mirror` | 检查文件系统镜像中的 Provider 文件 |
-| `verify-binary` | 验证 Provider 二进制文件的架构和格式 |
-| `install-dev` | 安装开发 Provider 二进制文件并更新配置 |
+| `verify-binary` | 验证 Provider 二进制的文件名、CPU 架构与操作系统 |
+| `install-dev` | 安装开发 Provider 二进制文件并更新配置；`--force` 跳过校验 |
 | `restore` | 从备份恢复配置 |
+
+## 使用限制
+
+- `network_mirror` 仅适用于 Terraform。阿里云镜像只保存 `registry.terraform.io` 这棵树，OpenTofu 会把该 Provider 解析为 `registry.opentofu.org`，因此脚本会拒绝 `--tool tofu --source network_mirror`；OpenTofu 请改用 `direct` 或 `filesystem_mirror`。
 
 ## 兼容性
 
