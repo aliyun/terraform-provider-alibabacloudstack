@@ -78,6 +78,19 @@ bash "$SKILL_DIR/scripts/setup-terraformrc.sh" restore \
 | `install-dev` | 安装开发 Provider 二进制文件并更新配置；`--force` 跳过校验 |
 | `restore` | 从备份恢复配置 |
 
+## 测试
+
+`scripts/verify-skill.sh` 会针对当前脚本跑一遍验收用例矩阵：新建临时沙箱 `HOME`，在未提供本地包时自动拉取真实 provider 包，任一用例失败即以非零状态退出。
+
+```bash
+bash scripts/verify-skill.sh                                   # 自动获取 provider 包
+PROVIDER_ZIP=/path/to/provider_darwin_arm64.zip \
+  bash scripts/verify-skill.sh                                 # 离线友好
+SKIP_NETWORK=1 PROVIDER_BINARY=/path/to/binary bash scripts/verify-skill.sh
+```
+
+缺少公网镜像、OpenTofu 或 Linux 产物时，相关用例记为 `SKIP` 而不是 `FAIL`。
+
 ## 使用限制
 
 - `network_mirror` 仅适用于 Terraform。阿里云镜像只保存 `registry.terraform.io` 这棵树，OpenTofu 会把该 Provider 解析为 `registry.opentofu.org`，因此脚本会拒绝 `--tool tofu --source network_mirror`；OpenTofu 请改用 `direct` 或 `filesystem_mirror`。

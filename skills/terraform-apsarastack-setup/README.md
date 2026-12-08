@@ -78,6 +78,19 @@ bash "$SKILL_DIR/scripts/setup-terraformrc.sh" restore \
 | `install-dev` | Install dev provider binary and update config; `--force` skips validation |
 | `restore` | Restore config from backup |
 
+## Testing
+
+`scripts/verify-skill.sh` runs the acceptance matrix against the current script. It builds a temporary sandbox `HOME`, downloads a real provider package when one is not supplied, and exits non-zero on any failure.
+
+```bash
+bash scripts/verify-skill.sh                                   # auto-fetch provider packages
+PROVIDER_ZIP=/path/to/provider_darwin_arm64.zip \
+  bash scripts/verify-skill.sh                                 # offline-friendly
+SKIP_NETWORK=1 PROVIDER_BINARY=/path/to/binary bash scripts/verify-skill.sh
+```
+
+Cases that need the public mirror, OpenTofu, or a Linux artifact are reported as `SKIP` rather than `FAIL` when that input is unavailable.
+
 ## Limitations
 
 - `network_mirror` applies to Terraform only. The Alibaba Cloud mirror stores the `registry.terraform.io` tree, while OpenTofu resolves this provider under `registry.opentofu.org`, so the script rejects `--tool tofu --source network_mirror`; use `direct` or `filesystem_mirror` with OpenTofu.
