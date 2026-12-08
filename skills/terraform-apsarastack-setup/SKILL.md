@@ -70,6 +70,7 @@ Ask the user to select one of three mutually exclusive options:
 - Best for: Completely isolated networks without internet access
 - Requires pre-populated plugin directory with standard hierarchy
 - Ask the user for the filesystem mirror path (default: plugin cache directory)
+- Pass the chosen path to the script via `--filesystem-mirror-path`
 
 ### Step 2.3: Configure global plugin download cache (`plugin_cache_dir`)
 
@@ -92,10 +93,18 @@ Cache path resolution priority:
 Run the script to generate the configuration:
 
 ```bash
+# network_mirror example
 bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh generate \
   --tool terraform \
   --source network_mirror \
   --plugin-cache-dir "$HOME/.terraform.d/plugin-cache" \
+  --dry-run
+
+# filesystem_mirror example with custom path
+bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh generate \
+  --tool terraform \
+  --source filesystem_mirror \
+  --filesystem-mirror-path "/mnt/terraform-plugins" \
   --dry-run
 ```
 
@@ -107,7 +116,7 @@ bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terra
 
 The script guarantees:
 - Backup created before any write: `<config_file>.backup.<YYYYMMDD_HHMMSS>`
-- Incremental merge: Only modifies `alibabacloudstack`-related blocks inside `provider_installation`, preserves all other provider configs and user custom content
+- Incremental merge: Only modifies `alibabacloudstack`-related blocks inside `provider_installation`, preserves all other provider configs and user custom content (including indented blocks)
 - `plugin_cache_dir` is added as a top-level setting if not already present
 
 ## Phase 3: Plugin Cache Directory Validation
@@ -116,7 +125,8 @@ Run the validation script:
 
 ```bash
 bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh validate-plugin-dir \
-  --dir "$HOME/.terraform.d/plugins"
+  --dir "$HOME/.terraform.d/plugins" \
+  --create-if-missing
 ```
 
 The script returns JSON:
@@ -126,8 +136,10 @@ The script returns JSON:
   "valid": true,
   "exists": true,
   "writable": true,
-  "warning": null,
-  "fix_cmd": null
+  "dir": "/Users/xxx/.terraform.d/plugins",
+  "error": "",
+  "warning": "",
+  "fix_cmd": ""
 }
 ```
 
@@ -136,7 +148,7 @@ The script returns JSON:
 | `valid` | `exists` | `writable` | Action |
 |---------|----------|------------|--------|
 | true | true | true | Proceed to Phase 4 |
-| false | false | - | Ask user to create. If yes, run `mkdir -p <dir>` and re-validate |
+| false | false | - | If `--create-if-missing` was passed, the directory is created automatically. Otherwise, ask user to create. |
 | false | true | false | Show error + `fix_cmd` (e.g., `chmod 755 <dir>`). Ask user to fix manually or auto-fix |
 
 If Phase 2 selected `filesystem_mirror`, additionally check:
@@ -227,6 +239,8 @@ Returns JSON:
   "version": "3.18.99",
   "install_path": "/Users/xxx/.terraform.d/plugins/registry.terraform.io/aliyun/alibabacloudstack/3.18.99/darwin_arm64/terraform-provider-alibabacloudstack_v3.18.99",
   "dev_override_dir": "/Users/xxx/.terraform.d/plugins/registry.terraform.io/aliyun/alibabacloudstack/3.18.99/darwin_arm64",
+  "config_file": "/Users/xxx/.terraformrc",
+  "backup_file": "/Users/xxx/.terraformrc.backup.20261203_143052",
   "restore_commands": [
     "bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh restore --backup /Users/xxx/.terraformrc.backup.20261203_143052",
     "rm -rf /Users/xxx/.terraform.d/plugins/registry.terraform.io/aliyun/alibabacloudstack/3.18.99"

@@ -98,7 +98,7 @@ extract_provider_installation() {
     return
   fi
   awk '
-    /^provider_installation[[:space:]]*\{/ { in_block=1; depth=1; next }
+    /^[[:space:]]*provider_installation[[:space:]]*\{/ { in_block=1; depth=1; next }
     in_block {
       for (i=1; i<=NF; i++) {
         if ($i ~ /\{/) depth++
@@ -113,7 +113,7 @@ extract_provider_installation() {
 # Remove the provider_installation block from config content.
 remove_provider_installation() {
   awk '
-    /^provider_installation[[:space:]]*\{/ { in_block=1; depth=1; next }
+    /^[[:space:]]*provider_installation[[:space:]]*\{/ { in_block=1; depth=1; next }
     in_block {
       for (i=1; i<=NF; i++) {
         if ($i ~ /\{/) depth++
@@ -136,6 +136,61 @@ backup_config() {
   local backup_file="${config_file}.backup.$(date +%Y%m%d_%H%M%S)"
   cp "$config_file" "$backup_file"
   echo "$backup_file"
+}
+
+# Detect the installation source type for a specific provider from existing config.
+# Returns: network_mirror, filesystem_mirror, or direct
+detect_source_for_provider() {
+  local config_file="$1"
+  local provider_addr="$2"
+
+  if [[ ! -f "$config_file" ]]; then
+    echo "direct"
+    return
+  fi
+
+  local pi_content
+  pi_content=$(extract_provider_installation "$config_file")
+  if [[ -z "$pi_content" ]]; then
+    echo "direct"
+    return
+  fi
+
+  # Check if provider_addr appears inside a network_mirror block
+  local in_block=0
+  local depth=0
+  local has_provider=0
+  local block_type=""
+
+  while IFS= read -r line; do
+    if [[ "$line" =~ ^[[:space:]]*network_mirror[[:space:]]*\{ ]]; then
+      in_block=1; depth=1; has_provider=0; block_type="network_mirror"
+      continue
+    fi
+    if [[ "$line" =~ ^[[:space:]]*filesystem_mirror[[:space:]]*\{ ]]; then
+      in_block=1; depth=1; has_provider=0; block_type="filesystem_mirror"
+      continue
+    fi
+    if [[ "$in_block" == 1 ]]; then
+      for ((i=0; i<${#line}; i++)); do
+        local c="${line:$i:1}"
+        if [[ "$c" == "{" ]]; then ((depth++)); fi
+        if [[ "$c" == "}" ]]; then ((depth--)); fi
+      done
+      if [[ "$line" == *"$provider_addr"* ]]; then
+        has_provider=1
+      fi
+      if [[ "$depth" -le 0 ]]; then
+        in_block=0
+        if [[ "$has_provider" == 1 ]]; then
+          echo "$block_type"
+          return
+        fi
+      fi
+    fi
+  done <<< "$pi_content"
+
+  echo "direct"
 }
 
 # Generate provider_installation block.
@@ -251,13 +306,13 @@ merge_config() {
 
   if [[ -f "$existing_file" ]]; then
     # Extract old plugin_cache_dir
-    old_plugin_cache=$(grep '^plugin_cache_dir[[:space:]]*=' "$existing_file" 2>/dev/null | sed 's/.*= *"\(.*\)".*/\1/' || true)
+    old_plugin_cache=$(grep '^[[:space:]]*plugin_cache_dir[[:space:]]*=' "$existing_file" 2>/dev/null | sed 's/.*= *"\(.*\)".*/\1/' || true)
 
     # Extract existing provider_installation inner content
     old_pi_content=$(extract_provider_installation "$existing_file")
 
     # Remove provider_installation block and plugin_cache_dir line to get other content
-    other_content=$(remove_provider_installation < "$existing_file" | grep -v '^plugin_cache_dir[[:space:]]*=' || true)
+    other_content=$(remove_provider_installation < "$existing_file" | grep -v '^[[:space:]]*plugin_cache_dir[[:space:]]*=' || true)
   fi
 
   # Determine final plugin_cache_dir (new value takes precedence)
@@ -385,6 +440,7 @@ cmd_generate() {
   local tool="terraform"
   local source="direct"
   local plugin_cache_dir=""
+  local filesystem_mirror_path=""
   local dev_override_dir=""
   local dry_run="false"
   local config_file=""
@@ -394,6 +450,7 @@ cmd_generate() {
       --tool) tool="$2"; shift 2 ;;
       --source) source="$2"; shift 2 ;;
       --plugin-cache-dir) plugin_cache_dir="$2"; shift 2 ;;
+      --filesystem-mirror-path) filesystem_mirror_path="$2"; shift 2 ;;
       --dev-override-dir) dev_override_dir="$2"; shift 2 ;;
       --dry-run) dry_run="true"; shift ;;
       --config-file) config_file="$2"; shift 2 ;;
@@ -414,7 +471,7 @@ cmd_generate() {
   fi
 
   local new_provider_installation
-  new_provider_installation=$(generate_provider_installation "$source" "$hostname" "" "$dev_override_dir")
+  new_provider_installation=$(generate_provider_installation "$source" "$hostname" "$filesystem_mirror_path" "$dev_override_dir")
 
   local merged_content
   merged_content=$(merge_config "$config_file" "$plugin_cache_dir" "$new_provider_installation")
@@ -430,7 +487,12 @@ cmd_generate() {
     mkdir -p "$config_dir"
   fi
 
-  echo "$merged_content" > "$config_file"
+  if ! echo "$merged_content" > "$config_file" 2>/dev/null; then
+    cat <<EOF
+{"status":"error","error":"Failed to write config file: $(json_escape "$config_file")"}
+EOF
+    exit 1
+  fi
 
   local backup_json="null"
   if [[ -n "$backup_file" ]]; then
@@ -445,6 +507,7 @@ cmd_generate() {
   "tool": "$(json_escape "$tool")",
   "provider_source": "$(json_escape "$source")",
   "plugin_cache_dir": "$(json_escape "$plugin_cache_dir")",
+  "filesystem_mirror_path": "$(json_escape "$filesystem_mirror_path")",
   "dev_override_dir": "$(json_escape "$dev_override_dir")"
 }
 EOF
@@ -456,10 +519,12 @@ EOF
 
 cmd_validate_plugin_dir() {
   local dir=""
+  local create_if_missing="false"
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --dir) dir="$2"; shift 2 ;;
+      --create-if-missing) create_if_missing="true"; shift ;;
       *) shift ;;
     esac
   done
@@ -476,10 +541,23 @@ cmd_validate_plugin_dir() {
   local fix_cmd=""
 
   if [[ ! -e "$dir" ]]; then
-    exists="false"
-    valid="false"
-    error_msg="Directory does not exist: $dir"
-    fix_cmd="mkdir -p $(json_escape "$dir")"
+    if [[ "$create_if_missing" == "true" ]]; then
+      mkdir -p "$dir"
+      exists="true"
+      if [[ ! -w "$dir" ]]; then
+        writable="false"
+        valid="false"
+        error_msg="Directory created but is not writable: $dir"
+        if [[ "$OSTYPE" == "darwin"* ]] || [[ "$OSTYPE" == "linux-gnu"* ]]; then
+          fix_cmd="chmod 755 $(json_escape "$dir")"
+        fi
+      fi
+    else
+      exists="false"
+      valid="false"
+      error_msg="Directory does not exist: $dir"
+      fix_cmd="mkdir -p $(json_escape "$dir")"
+    fi
   elif [[ ! -d "$dir" ]]; then
     valid="false"
     error_msg="Path exists but is not a directory: $dir"
@@ -701,21 +779,16 @@ EOF
     backup_file=$(backup_config "$config_file")
   fi
 
-  local current_source="direct"
-  if [[ -f "$config_file" ]]; then
-    if grep -q "network_mirror" "$config_file" 2>/dev/null; then
-      current_source="network_mirror"
-    elif grep -q "filesystem_mirror" "$config_file" 2>/dev/null; then
-      current_source="filesystem_mirror"
-    fi
-  fi
+  local provider_addr="${hostname}/aliyun/alibabacloudstack"
+  local current_source
+  current_source=$(detect_source_for_provider "$config_file" "$provider_addr")
 
   local new_provider_installation
   new_provider_installation=$(generate_provider_installation "$current_source" "$hostname" "" "$install_dir")
 
   local plugin_cache_dir=""
   if [[ -f "$config_file" ]]; then
-    plugin_cache_dir=$(grep '^plugin_cache_dir[[:space:]]*=' "$config_file" 2>/dev/null | sed 's/.*= *"\(.*\)".*/\1/' || true)
+    plugin_cache_dir=$(grep '^[[:space:]]*plugin_cache_dir[[:space:]]*=' "$config_file" 2>/dev/null | sed 's/.*= *"\(.*\)".*/\1/' || true)
   fi
 
   local merged_content
@@ -727,7 +800,12 @@ EOF
     mkdir -p "$config_dir"
   fi
 
-  echo "$merged_content" > "$config_file"
+  if ! echo "$merged_content" > "$config_file" 2>/dev/null; then
+    cat <<EOF
+{"installed":false,"error":"Failed to write config file: $(json_escape "$config_file")"}
+EOF
+    exit 1
+  fi
 
   local backup_json="null"
   if [[ -n "$backup_file" ]]; then

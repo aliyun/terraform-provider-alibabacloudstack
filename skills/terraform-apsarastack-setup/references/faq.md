@@ -150,7 +150,7 @@ rm -rf ~/.terraform.d/plugins/registry.opentofu.org/aliyun/alibabacloudstack/3.1
 
 ### Coexisting with other providers
 
-The setup script uses **incremental merge**: it only modifies blocks related to `alibabacloudstack` inside `provider_installation`, leaving all other provider configurations untouched.
+The setup script uses **incremental merge**: it only modifies blocks related to `alibabacloudstack` inside `provider_installation`, leaving all other provider configurations untouched. The merge logic correctly handles indented blocks (leading spaces or tabs).
 
 **Safe operations:**
 - Adding `alibabacloudstack` to `include`/`exclude` lists
@@ -161,6 +161,39 @@ The setup script uses **incremental merge**: it only modifies blocks related to 
 - Other providers' `network_mirror` / `filesystem_mirror` / `direct` blocks
 - User comments outside `provider_installation`
 - Custom settings in the config file
+
+### Custom filesystem_mirror path
+
+By default, `filesystem_mirror` uses the standard plugin directory (`~/.terraform.d/plugins`). To use a custom path:
+
+```bash
+bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh generate \
+  --source filesystem_mirror \
+  --filesystem-mirror-path "/mnt/terraform-plugins"
+```
+
+### Auto-creating plugin directories
+
+The `validate-plugin-dir` command can automatically create missing directories:
+
+```bash
+bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh validate-plugin-dir \
+  --dir "$HOME/.terraform.d/plugins" \
+  --create-if-missing
+```
+
+### Read-only config file
+
+If the config file is read-only, `generate` and `install-dev` return a JSON error instead of crashing:
+
+```json
+{"status":"error","error":"Failed to write config file: /path/to/.terraformrc"}
+```
+
+Fix the permissions before retrying:
+```bash
+chmod 644 ~/.terraformrc
+```
 
 ### Provider not found in filesystem_mirror
 
