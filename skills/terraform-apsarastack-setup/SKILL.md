@@ -60,7 +60,8 @@ Ask the user to select one of three mutually exclusive options:
 
 **Option A: Alibaba Cloud mirror (`network_mirror`)**
 - Best for: China mainland networks that cannot reach the upstream registry
-- Mirror URL: `https://mirrors.aliyun.com/terraform/`
+- Mirror URL: `https://mirrors.aliyun.com/terraform/`; pass a self-hosted mirror with `--mirror-url <url>`
+- Terraform only: OpenTofu resolves the provider as `registry.opentofu.org`, which this mirror does not serve, so the script rejects `--tool tofu --source network_mirror`
 - Generated config includes `network_mirror` + `direct` with exclude
 
 **Option B: Official registry (`direct`)**
@@ -71,7 +72,7 @@ Ask the user to select one of three mutually exclusive options:
 - Best for: Completely isolated networks without internet access
 - Requires pre-populated plugin directory with standard hierarchy
 - Ask the user for the filesystem mirror path (default: plugin cache directory)
-- Pass the chosen path to the script via `--filesystem-mirror-path`
+- Pass the chosen path to the script via `--filesystem-mirror-path`; the directory must already exist
 
 ### Step 2.3: Configure global plugin download cache (`plugin_cache_dir`)
 
@@ -101,6 +102,13 @@ bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh generate \
   --plugin-cache-dir "$HOME/.terraform.d/plugin-cache" \
   --dry-run
 
+# self-hosted mirror instead of the public one
+bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh generate \
+  --tool terraform \
+  --source network_mirror \
+  --mirror-url "https://tfmirror.internal.example.com/terraform/" \
+  --dry-run
+
 # filesystem_mirror example with custom path
 bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh generate \
   --tool terraform \
@@ -114,11 +122,14 @@ bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh generate \
 - Show the user the diff or full config content
 - Ask for explicit confirmation before applying
 - On confirmation, re-run without `--dry-run`
+- If the JSON output carries a non-empty `warnings` array, relay it verbatim: it lists `filesystem_mirror`/`plugin_cache_dir` paths that already exist in the user's config but are missing on disk, which will break later `init` runs
 
 The script guarantees:
 - Backup created before any write: `<config_file>.backup.<YYYYMMDD_HHMMSS>`
-- Incremental merge: Only modifies `alibabacloudstack`-related blocks inside `provider_installation`, preserves all other provider configs and user custom content (including indented blocks)
-- `plugin_cache_dir` is added as a top-level setting if not already present
+- Incremental merge: `alibabacloudstack` entries are pruned per list item, so a block shared with other providers keeps those providers; a block that only ever covered `alibabacloudstack` is removed instead of being left without a list
+- `dev_overrides` is always emitted first inside `provider_installation`, as both engines require
+- Existing `direct` blocks are folded into the generated one, so the config carries a single `direct` method
+- `plugin_cache_dir` is added as a top-level setting if not already present, and created on disk
 
 ## Phase 3: Plugin Cache Directory Validation
 
@@ -188,7 +199,9 @@ bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh verify-bina
 The script validates:
 - File exists and is executable
 - Filename matches `terraform-provider-alibabacloudstack[_v<VERSION>]`
-- Architecture matches host (`file` command vs `uname -m`)
+- CPU architecture matches host (`file` output vs `uname -m`)
+- Operating system matches host (Mach-O vs ELF vs PE32)
+- Mach-O fat binaries count as a match when they carry the host architecture
 
 Returns JSON:
 
@@ -197,8 +210,12 @@ Returns JSON:
   "valid": true,
   "version": "3.18.99",
   "binary_arch": "arm64",
+  "binary_os": "darwin",
   "host_arch": "arm64",
-  "arch_match": true
+  "host_os": "darwin",
+  "arch_match": true,
+  "os_match": true,
+  "warning": ""
 }
 ```
 
@@ -206,6 +223,7 @@ Returns JSON:
 - `file not found`: Check the path
 - `not executable`: Run `chmod +x <path>`
 - `arch mismatch`: Binary built for wrong architecture, rebuild with `GOOS=<os> GOARCH=<arch> go build`
+- `os mismatch`: Binary built for another platform, same rebuild command
 
 ### Step 4.3: Install to standard hierarchy
 
@@ -219,13 +237,24 @@ bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh install-dev
   --version "3.18.99"
 ```
 
+When the existing config points `alibabacloudstack` at a local mirror, pass that mirror instead so the binary lands where `filesystem_mirror` reads it:
+
+```bash
+bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh install-dev \
+  --binary "/path/to/binary" \
+  --filesystem-mirror-path "/mnt/terraform-plugins" \
+  --version "3.18.99"
+```
+
+`install-dev` runs the Step 4.2 validation itself and refuses a mismatched binary; add `--force` only when the user explicitly accepts that risk. It also inherits the mirror `url`/`path` from the block it replaces, unless `--mirror-url`/`--filesystem-mirror-path` overrides it.
+
 The script:
 1. Creates the standard directory structure:
    ```
    <plugin_dir>/<hostname>/aliyun/alibabacloudstack/<version>/<os_arch>/
    ```
 2. Copies the binary with canonical name: `terraform-provider-alibabacloudstack_v<version>`
-3. Appends `dev_overrides` to the config file, pointing to:
+3. Writes `dev_overrides` as the first method of the config file, pointing to:
    ```
    <plugin_dir>/<hostname>/aliyun/alibabacloudstack/<version>/<os_arch>
    ```

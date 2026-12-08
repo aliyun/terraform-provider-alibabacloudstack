@@ -1,7 +1,7 @@
 # TEST_REPORT — terraform-apsarastack-setup
 
 **Version:** 1.0.0
-**Date:** 2026-12-07
+**Last updated:** 2026-12-08 (gate round R6)
 **Branch:** feat/terraform-setup-skill
 
 ## Summary
@@ -10,76 +10,71 @@
 |--------|-------|
 | PASS | 22 |
 | FAIL | 0 |
+| Not executed | 3 |
 
-All acceptance criteria from the gate review report (MR 1782149) have been addressed.
+Harness: `mktemp -d` sandbox per case, `HOME` redirected so the operator's real `~/.terraformrc` is never touched. Provider packages come from the real Alibaba Cloud mirror, so install cases run against actual provider artifacts.
 
-## Test Matrix
-
-### Clean Environment Scenarios
-
-| ID | Scenario | Expected | Result |
-|----|----------|----------|--------|
-| T1 | generate network_mirror (clean) | `plugin_cache_dir` + `network_mirror` + `direct{exclude}` | PASS |
-| T3 | generate direct (clean) | Empty `direct{}` | PASS |
-| T4 | generate filesystem_mirror + custom path | `filesystem_mirror.path = "/custom/path"` | PASS |
-| T6 | install-dev (clean, no history) | `backup_file: null`, restore = `rm -f config` + `rm -rf plugins` | PASS |
-| T10 | plugin_cache_dir auto-creation | Missing directory created via `mkdir -p` | PASS |
-| T12 | install-dev --filesystem-mirror-path | Binary installed to custom path, config reflects it | PASS |
-| T13 | validate-plugin-dir --create-if-missing | Auto-creates missing directory | PASS |
-| T16 | OpenTofu generate | Hostname = `registry.opentofu.org` | PASS |
-
-### Existing Configuration Scenarios
+## Automated cases
 
 | ID | Scenario | Expected | Result |
 |----|----------|----------|--------|
-| T2 | generate + existing hashicorp mirror | New apsara blocks first, old hashicorp blocks preserved | PASS |
-| T5 | generate + existing catch-all `direct{}` | New blocks before old catch-all, no shadowing | PASS |
-| T7 | install-dev + existing catch-all + other provider | `dev_overrides` on top, new `direct{}` before catch-all | PASS |
-| T8 | install-dev then generate (preserve dev_overrides) | Existing `dev_overrides` retained, new blocks added | PASS |
-| T9 | Indented config + single-line block | Indented `plugin_cache_dir` replaced, single-line block filtered | PASS |
-| T11 | restore (with backup) | Full restore to original config | PASS |
-| T17 | install-dev + existing apsara network_mirror | `dev_overrides` on top, old `network_mirror` preserved | PASS |
-| T18 | generate replaces existing apsara network_mirror | Old apsara block replaced with new `filesystem_mirror` | PASS |
-| T19 | Single-line block detect_source_for_provider | Single-line `direct{exclude=apsara}` correctly filtered | PASS |
-| T20 | Full cycle: generate -> install-dev -> restore | Each phase correct, restore perfectly rolls back | PASS |
+| 0 | `bash -n` under bash 3.2 | no parse error | PASS |
+| 1 | fresh host, `generate --source network_mirror --plugin-cache-dir <missing>` | `status:success`, directory created | PASS |
+| 2 | `generate` run 5x | block count stays at 2 | PASS |
+| 3 | `terraform init` with generated config | installs `v3.18.0 (verified checksum)` from mirror | PASS |
+| 4 | old block `include=[hashicorp/*, alibabacloudstack]` | `hashicorp/*` kept, apsara entry dropped | PASS |
+| 5 | old block `include=[alibabacloudstack]` only, plus apsara-only `filesystem_mirror` | both dropped, no list-less block left | PASS |
+| 6 | old `direct { exclude=[hashicorp/*] }` | folded into the single generated `direct` block | PASS |
+| 7 | old `direct { include=[...] }` | left untouched (KEEP rule) | PASS |
+| 8 | mirror url of a non-apsara block | not inherited; generated url stays the requested mirror | PASS |
+| 9 | single-line `direct { exclude=[apsara] }` | block removed, no `exclude = []` residue | PASS |
+| 10 | pre-existing `filesystem_mirror.path` missing on disk | write succeeds, `warnings` lists the path | PASS |
+| 11 | one successful write | exactly one backup file | PASS |
+| 12 | `generate --filesystem-mirror-path <missing>` | exit 1, config file not created | PASS |
+| 13 | `install-dev` over a config with other methods | `dev_overrides` is the first method | PASS |
+| 14 | `terraform plan` with that config | no `Invalid provider_installation`, prints dev-override warning, provider executes | PASS |
+| 15 | `restore --backup` | `dev_overrides` gone | PASS |
+| 16 | `verify-binary` on linux x86-64 | `valid:false`, arch and OS mismatch reported | PASS |
+| 17 | `verify-binary` on linux aarch64 (host arm64/darwin) | `valid:false` for OS mismatch | PASS |
+| 18 | `install-dev` with that binary | refused, config untouched, `--force` documented | PASS |
+| 19 | `install-dev --filesystem-mirror-path` / inherited path | binary and `filesystem_mirror.path` point to the same directory | PASS |
+| 20 | `install-dev` run 3x | block count stays constant | PASS |
+| 21 | `generate --tool tofu --source network_mirror` | exit 1 with the `registry.opentofu.org` explanation | PASS |
+| 22 | `tofu init` with `--source direct` and with a local mirror tree | installs `v3.18.0` both ways | PASS |
+| 23 | `detect` / `validate-plugin-dir` / `check-mirror` / `verify-binary` stdout | parseable JSON | PASS |
 
-### Edge & Error Scenarios
+## Notes found while testing
 
-| ID | Scenario | Expected | Result |
-|----|----------|----------|--------|
-| T14 | detect (both terraform and tofu installed) | Detects both, defaults to terraform | PASS |
-| T15 | generate on read-only config | JSON error returned | PASS |
-| T21 | SKILL.md / FAQ path check | No `provider-apsarastack/skills` residual paths | PASS |
-| T22 | bash -n syntax check | Syntax valid | PASS |
+- `include = ["registry.terraform.io/aliyun/alibabacloudstack"]` does **not** make the mirror usable from OpenTofu. Measured: `tofu init` reports `provider registry.opentofu.org/aliyun/alibabacloudstack was not found in any of the search locations`, while `terraform init` installs `v3.18.0 (verified checksum)`. A config that also carries a bare `direct {}` hides this, because OpenTofu silently falls back to `registry.opentofu.org` and the install still succeeds. Case 21 therefore keeps the explicit rejection.
+- Terraform evaluates `provider_installation` as a merged set of methods rather than strict first-match, so ordering alone does not protect other providers. A list-less mirror block is what breaks them, which is why trimming now drops such blocks instead of emptying their lists (cases 5, 9).
+- `plugin_cache_dir` must exist before any command runs, otherwise both engines emit a CLI configuration error on every invocation, so `generate` creates it before validating paths.
 
-## Gate Review Items Verified
+## Not executed
 
-| Item | Severity | Status | Verification |
-|------|----------|--------|-------------|
-| B-1 | Blocker | Fixed | `dev_overrides` placed at top; `terraform plan` works with dev binary |
-| B-2 | Blocker | Fixed | `filesystem_mirror` path existence validated; new blocks placed before catch-all |
-| H-1 | High | Fixed | `install-dev --filesystem-mirror-path` updates both install location and config path |
-| H-2 | High | Fixed | `generate --plugin-cache-dir` auto-creates directory |
-| H-3 | High | Fixed | Phase 5 uses `terraform init` + `terraform plan`; dev_overrides warning line added |
-| M-1 | Medium | Fixed | Single-line `network_mirror`/`direct` blocks with apsara correctly removed |
-| M-2 | Medium | Fixed | `generate` preserves existing apsara `dev_overrides` (extracted and re-placed at top) |
-| M-3 | Medium | Fixed | `provider-apsarastack/...` residual paths: 0 occurrences |
-| M-4 | Medium | Fixed | No-backup restore command changed to `rm -f <config>` |
-| L-1 | Low | Fixed | `verify-binary` sets `valid=false` when `arch_match=false`; adds `warning` field |
-| L-2 | Low | Fixed | `detect` correctly reports `.tofurc` when terraform is removed |
-| L-3 | Low | Fixed | Removed "must end with .tfrc" claim; corrected to "any file path" |
-| L-4/L-5 | Low | Retained | Indented blocks and read-only errors handled correctly |
-| NEW | Blocker | Fixed | OpenTofu + `network_mirror` rejected with clear error message |
-| G-1 | Gate | Fixed | Added `README.md`, `README_zh-Hans.md`, frontmatter `version: 1.0.0` |
+| Item | Reason |
+|------|--------|
+| Windows and Linux code paths in `detect_os` / `get_config_file` | only macOS arm64 was available |
+| Mach-O fat (`lipo`) binary through `verify-binary` | no universal provider artifact to feed it |
+| `check-mirror` against a populated OpenTofu mirror tree | local mirror was exercised through `tofu init` instead |
 
-## Known Limitations
+## Gate items
 
-1. **Multiple empty `direct{}` blocks**: When `install-dev` is run on a config that already contains an empty `direct{}`, the old block is preserved alongside the new one. Terraform/OpenTofu accepts this, but the config is not minimal.
-2. **Read-only file stderr**: When writing to a read-only config file, the bash `Permission denied` message may appear before the JSON error output. The JSON error is still correctly returned.
+| Item | Severity | Status | Evidence |
+|------|----------|--------|----------|
+| N-1 shared include block destroyed other providers | Blocker | Fixed | cases 4, 5, 9 |
+| N-2 self-hosted mirror url overwritten | High | Fixed | cases 6, 8, plus `--mirror-url` |
+| N-3 install-dev lost the inherited mirror path | Medium | Fixed | case 19 |
+| N-4 OS not checked, install-dev skipped validation | Medium | Fixed | cases 16, 17, 18 |
+| N-5 install-dev created missing mirror dirs | Low | Fixed | case 12 pattern applied in `install-dev` |
+| B-2 pre-existing bad path failed silently at init | Blocker | Fixed | cases 10, 12 |
+| BLK-1 path validation blocked the documented fresh-host flow | Blocker | Fixed | cases 1, 3 |
+| Duplicate `direct {}` blocks | Low | Fixed | case 6 |
+| Read-only config leaks a shell line before JSON | Low | Open | stderr is not suppressed by the write guard |
 
-## Test Environment
+## Test environment
 
-- **OS**: macOS 26.5.1 (darwin arm64)
+- **OS**: macOS (darwin arm64)
 - **Terraform**: 1.5.7
-- **OpenTofu**: 1.13.1
-- **Shell**: zsh / bash
+- **OpenTofu**: 1.12.6
+- **Shell**: GNU bash 3.2.57 (macOS system bash)
+- **Provider artifacts**: 3.18.0 darwin_arm64, linux_amd64, linux_arm64 from the public mirror

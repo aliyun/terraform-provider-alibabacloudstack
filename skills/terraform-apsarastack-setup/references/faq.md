@@ -150,31 +150,49 @@ rm -rf ~/.terraform.d/plugins/registry.opentofu.org/aliyun/alibabacloudstack/3.1
 
 ### Coexisting with other providers
 
-The setup script uses **incremental merge**: it only modifies blocks related to `alibabacloudstack` inside `provider_installation`, leaving all other provider configurations untouched. The merge logic correctly handles indented blocks (leading spaces or tabs).
+The setup script merges at **list level**: it removes the `alibabacloudstack` entry from each `include`/`exclude` list inside `provider_installation`, then writes its own blocks. Indented blocks (leading spaces or tabs) are handled the same way.
 
-**Safe operations:**
-- Adding `alibabacloudstack` to `include`/`exclude` lists
-- Adding `dev_overrides` entry for `alibabacloudstack`
-- Adding top-level `plugin_cache_dir`
+**What happens to an existing block:**
+
+| Existing block | Result |
+|---|---|
+| `include`/`exclude` covers `hashicorp/*` and `alibabacloudstack` | Kept, with only `alibabacloudstack` removed |
+| `include`/`exclude` covers `alibabacloudstack` only | Removed entirely, so no list-less mirror is left behind |
+| `direct { exclude = [...] }` | Folded into the single generated `direct` block |
+| `direct` using `include` | Left untouched (turning an include into an exclude would invert its meaning) |
+
+Running `generate` or `install-dev` repeatedly does not grow the config.
 
 **Never modified:**
-- Other providers' `network_mirror` / `filesystem_mirror` / `direct` blocks
+- Blocks for other providers
 - User comments outside `provider_installation`
 - Custom settings in the config file
 
-### Custom filesystem_mirror path
+### Custom mirror URL
 
-By default, `filesystem_mirror` uses the standard plugin directory (`~/.terraform.d/plugins`). To use a custom path:
+The public Alibaba Cloud mirror is the default. For a self-hosted mirror tree:
 
 ```bash
 bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh generate \
-  --source filesystem_mirror \
-  --filesystem-mirror-path "/mnt/terraform-plugins"
+  --source network_mirror \
+  --mirror-url "https://tfmirror.internal.example.com/terraform/"
 ```
+
+`install-dev` and `generate` reuse the `url`/`path` of the `alibabacloudstack` block they replace, so an existing internal mirror is not rewritten to the public one.
+
+### Missing paths reported as warnings
+
+If the user's config already references a `filesystem_mirror` path or `plugin_cache_dir` that does not exist, the write still succeeds and the JSON carries:
+
+```json
+{"status":"success","warnings":["Missing paths in existing configuration: /srv/user-mirror "]}
+```
+
+Relay that to the user: `init` will fail on those paths later, and only they know whether the directory should be created or the config line removed.
 
 ### Auto-creating plugin directories
 
-The `validate-plugin-dir` command can automatically create missing directories:
+`validate-plugin-dir` creates the directory when it is missing:
 
 ```bash
 bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh validate-plugin-dir \

@@ -18,7 +18,9 @@ Custom env var path can be any file; Terraform/OpenTofu does not enforce a speci
 | Terraform | `registry.terraform.io` |
 | OpenTofu | `registry.opentofu.org` |
 
-Always use the hostname matching your tool. Mixing hostnames causes provider resolution failures.
+Use the hostname matching your tool for `dev_overrides` keys and `filesystem_mirror` directory trees.
+
+`network_mirror` is the exception: the `include` pattern must name the hostname the mirror actually stores, and a request hostname the tool does not use never matches. `https://mirrors.aliyun.com/terraform/` mirrors only the `registry.terraform.io` tree, so OpenTofu (which resolves `aliyun/alibabacloudstack` as `registry.opentofu.org/...`) can never hit it. Measured: `tofu init` with either `include` variant reports `provider registry.opentofu.org/aliyun/alibabacloudstack was not found in any of the search locations`, while `terraform init` installs `v3.18.0 (verified checksum)`. For OpenTofu, choose `direct` or `filesystem_mirror`.
 
 ## 3. provider_installation Block
 
@@ -40,12 +42,12 @@ provider_installation {
 }
 ```
 
-For OpenTofu, replace the hostname:
+OpenTofu cannot use this mirror. Point it at the official registry, or at a local mirror tree:
 
 ```hcl
 provider_installation {
-  network_mirror {
-    url     = "https://mirrors.aliyun.com/terraform/"
+  filesystem_mirror {
+    path    = "/mnt/terraform-plugins"
     include = ["registry.opentofu.org/aliyun/alibabacloudstack"]
   }
   direct {

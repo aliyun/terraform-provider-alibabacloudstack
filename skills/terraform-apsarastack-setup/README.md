@@ -30,22 +30,39 @@ terraform-apsarastack-setup/
 └── TEST_REPORT.md                    # Acceptance test report
 ```
 
-## Quick Start
+## Installation
+
+Copy this directory into a skill root; the agent picks it up by `SKILL.md`.
 
 ```bash
+# Qoder
+cp -r skills/terraform-apsarastack-setup ~/.qoder/skills/
+# or Claude Code
+cp -r skills/terraform-apsarastack-setup ~/.claude/skills/
+```
+
+## Quick Start
+
+Set `SKILL_DIR` to wherever the skill lives, then call the script from it. All examples in `SKILL.md` assume the same variable.
+
+```bash
+SKILL_DIR="$HOME/.qoder/skills/terraform-apsarastack-setup"
+# when running straight from the repository, use:
+# SKILL_DIR="$PWD/skills/terraform-apsarastack-setup"
+
 # 1. Detect environment
-bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh detect
+bash "$SKILL_DIR/scripts/setup-terraformrc.sh" detect
 
 # 2. Generate configuration (Alibaba Cloud mirror)
-bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh generate \
+bash "$SKILL_DIR/scripts/setup-terraformrc.sh" generate \
   --tool terraform --source network_mirror --plugin-cache-dir ~/.terraform.d/plugin-cache
 
 # 3. Install a local dev provider
-bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh install-dev \
+bash "$SKILL_DIR/scripts/setup-terraformrc.sh" install-dev \
   --binary /path/to/terraform-provider-alibabacloudstack --version 3.18.0
 
 # 4. Restore from backup
-bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh restore \
+bash "$SKILL_DIR/scripts/setup-terraformrc.sh" restore \
   --backup ~/.terraformrc.backup.20261203_143052
 ```
 
@@ -54,11 +71,11 @@ bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh restore \
 | Command | Description |
 |---------|-------------|
 | `detect` | Detect environment and output JSON summary |
-| `generate` | Generate or update `.terraformrc` / `.tofurc` |
-| `validate-plugin-dir` | Validate plugin directory permissions |
+| `generate` | Generate or update `.terraformrc` / `.tofurc`; `--mirror-url`, `--filesystem-mirror-path`, `--plugin-cache-dir` |
+| `validate-plugin-dir` | Validate plugin directory permissions; `--create-if-missing` |
 | `check-mirror` | Check filesystem mirror for provider files |
-| `verify-binary` | Verify provider binary architecture and format |
-| `install-dev` | Install dev provider binary and update config |
+| `verify-binary` | Verify provider binary name, CPU architecture and operating system |
+| `install-dev` | Install dev provider binary and update config; `--force` skips validation |
 | `restore` | Restore config from backup |
 
 ## Compatibility
