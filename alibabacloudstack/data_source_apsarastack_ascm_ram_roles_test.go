@@ -51,14 +51,25 @@ func TestAccAlibabacloudStackAscmRamRolesDataSource(t *testing.T) {
 
 	var existAscmRamRolesMapFunc = func(rand int) map[string]string {
 		return map[string]string{
-			"ids.#":        "1",
-			"roles.#":      "1",
-			"roles.0.id":   CHECKSET,
-			"roles.0.name": name,
-			// Note: The original test expected these attributes to be unset,
-			// but according to the schema they should be computed.
-			// However, if the actual API doesn't return them, they will be empty.
-			// We'll verify what's actually returned by the data source.
+			"ids.#":                            "1",
+			"roles.#":                          "1",
+			"roles.0.id":                       CHECKSET,
+			"roles.0.name":                     name,
+			"roles.0.description":              CHECKSET,
+			"roles.0.role_type":                CHECKSET,
+			"roles.0.role_range":               CHECKSET,
+			"roles.0.ram_role":                 CHECKSET,
+			"roles.0.enable":                   CHECKSET,
+			"roles.0.active":                   CHECKSET,
+			"roles.0.default":                  CHECKSET,
+			"roles.0.code":                     CHECKSET,
+			"roles.0.owner_organization_id":    CHECKSET,
+			"roles.0.owner_organization_name":  CHECKSET,
+			"roles.0.organization_visibility":  CHECKSET,
+			"roles.0.is_locked":                CHECKSET,
+			"roles.0.locked":                   CHECKSET,
+			"roles.0.ar_id":                    CHECKSET,
+			"roles.0.privileges.#":             CHECKSET,
 		}
 	}
 
