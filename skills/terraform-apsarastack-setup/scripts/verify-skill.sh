@@ -78,7 +78,7 @@ fetch_url() {
 
 unpack_binary() {
   local src="$1" dest="$2"
-  mkdir -p "$(dirname "$dest")"
+  mkdir -p "$(dirname "$dest")" "$WORK/unpack"
   case "$src" in
     *.zip) unzip -o -q "$src" 'terraform-provider-alibabacloudstack*' -d "$WORK/unpack" || return 1 ;;
     *) cp "$src" "$WORK/unpack/terraform-provider-alibabacloudstack_v$PROV_VER" || return 1 ;;
@@ -356,31 +356,45 @@ else
   chk fail "17 tofu refusal" "exit=$rc"
 fi
 
-if [ $NETWORK = 1 ] && command -v tofu >/dev/null 2>&1; then
+if command -v tofu >/dev/null 2>&1; then
   TD="$WORK/tofu-direct"
   mkdir -p "$TD"
   env HOME="$TD" bash "$SH" generate --tool tofu --source direct >/dev/null 2>&1
-  write_project "$WORK/p18"
-  o=$(run_engine tofu "$WORK/p18" "$TD" "$TD/.tofurc")
-  echo "$o" | grep -q "Installed aliyun/alibabacloudstack v$PROV_VER" &&
-    chk ok "18 tofu installs through the official registry" || chk fail "18 tofu direct" "$(echo "$o" | grep -m1 -E 'Error|error')"
-elif command -v tofu >/dev/null 2>&1; then
-  chk skip "18 tofu installs through the official registry" "no network"
+  if [ $NETWORK = 1 ]; then
+    write_project "$WORK/p18"
+    o=$(run_engine tofu "$WORK/p18" "$TD" "$TD/.tofurc")
+    if echo "$o" | grep -q "Installed aliyun/alibabacloudstack v$PROV_VER"; then
+      chk ok "18 tofu installs through the official registry"
+    elif echo "$o" | grep -qE 'authentication checksums|context deadline|connection reset'; then
+      chk skip "18 tofu installs through the official registry" "github.com unreachable, needed for this provider's checksums"
+    else
+      chk fail "18 tofu direct" "$(echo "$o" | grep -m1 -E 'Error|error')"
+    fi
+  else
+    chk skip "18 tofu installs through the official registry" "no network"
+  fi
 else
   chk skip "18 tofu installs through the official registry" "no tofu"
 fi
 
 if command -v tofu >/dev/null 2>&1; then
+  ZIPSRC="${PROVIDER_ZIP:-$WORK/host.zip}"
+  if [ ! -f "$ZIPSRC" ] && command -v zip >/dev/null 2>&1; then
+    (cd "$WORK/unpack" && zip -q -r "$WORK/built.zip" .) 2>/dev/null && ZIPSRC="$WORK/built.zip"
+  fi
+  if [ ! -f "$ZIPSRC" ]; then
+    chk skip "19 tofu installs from a local mirror tree" "no provider zip to populate the mirror"
+  else
   TM="$WORK/tofu-mirror"
   tree="$TM/mirror/registry.opentofu.org/aliyun/alibabacloudstack/$PROV_VER/${host_os}_${host_arch}"
   mkdir -p "$tree"
-  cp "$WORK/host.zip" "$tree/terraform-provider-alibabacloudstack_${PROV_VER}_${host_os}_${host_arch}.zip" 2>/dev/null ||
-    unzip -o -q "${PROVIDER_ZIP:-$WORK/host.zip}" 'terraform-provider-alibabacloudstack*' -d "$tree" 2>/dev/null
+  cp "$ZIPSRC" "$tree/terraform-provider-alibabacloudstack_${PROV_VER}_${host_os}_${host_arch}.zip"
   env HOME="$TM" bash "$SH" generate --tool tofu --source filesystem_mirror --filesystem-mirror-path "$TM/mirror" >/dev/null 2>&1
   write_project "$WORK/p19"
   o=$(run_engine tofu "$WORK/p19" "$TM" "$TM/.tofurc")
   echo "$o" | grep -q "Installed aliyun/alibabacloudstack v$PROV_VER" &&
     chk ok "19 tofu installs from a local mirror tree" || chk fail "19 tofu mirror" "$(echo "$o" | grep -m1 -E 'Error|error')"
+  fi
 else
   chk skip "19 tofu installs from a local mirror tree" "no tofu"
 fi
@@ -404,6 +418,48 @@ if [ $rc -ne 0 ] && [ "$leftover" = 0 ] && ! printf '%s' "$out" | grep -q 'Permi
   chk ok "21 read-only config yields one JSON error and no stray backup"
 else
   chk fail "21 read-only contract" "exit=$rc backups=$leftover"
+fi
+
+GLOB="$WORK/wildcard"
+mkdir -p "$GLOB"
+cat > "$GLOB/.terraformrc" <<'EOF'
+provider_installation {
+  network_mirror {
+    url     = "https://mirror.internal.example.com/terraform/"
+    include = ["registry.terraform.io/aliyun/*"]
+  }
+  direct {
+    exclude = ["registry.terraform.io/aliyun/*"]
+  }
+}
+EOF
+env HOME="$GLOB" bash "$SH" generate --source network_mirror >/dev/null 2>&1
+env HOME="$GLOB" bash "$SH" generate --source network_mirror >/dev/null 2>&1
+keep_mirror=$(grep -c 'mirror.internal.example.com' "$GLOB/.terraformrc")
+keep_direct=$(grep -c 'exclude = \["registry.terraform.io/aliyun/\*"\]' "$GLOB/.terraformrc")
+note=$(env HOME="$GLOB" bash "$SH" generate --source network_mirror 2>/dev/null | g .note)
+if [ "$keep_mirror" -ge 1 ] && [ "$keep_direct" -ge 1 ] && printf '%s' "$note" | grep -q wildcard; then
+  chk ok "22 wildcard include left intact and explained"
+else
+  chk fail "22 wildcard coverage" "mirror=$keep_mirror direct=$keep_direct note=$note"
+fi
+
+NAME="$WORK/pathname"
+mkdir -p "$NAME/real"
+cat > "$NAME/.terraformrc" <<EOF
+provider_installation {
+  filesystem_mirror {
+    path    = "$NAME/alibabacloudstack-mirror"
+    include = ["registry.terraform.io/hashicorp/*"]
+  }
+}
+EOF
+env HOME="$NAME" bash "$SH" generate --source filesystem_mirror --filesystem-mirror-path "$NAME/real" > /dev/null 2>&1
+newpath=$(grep -A1 '^  filesystem_mirror {' "$NAME/.terraformrc" | grep path | head -1 | sed 's/.*"\(.*\)".*/\1/')
+if [ "$newpath" = "$NAME/real" ] && grep -q 'hashicorp-mirror\|alibabacloudstack-mirror' "$NAME/.terraformrc"; then
+  chk ok "23 mirror directory name is not a provider selector"
+else
+  chk fail "23 path-name false positive" "newpath=$newpath"
 fi
 
 printf '\n%d PASS / %d FAIL / %d SKIP\n' "$PASS" "$FAIL" "$SKIP"
