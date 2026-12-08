@@ -1,5 +1,6 @@
 ---
 name: terraform-apsarastack-setup
+version: 1.0.0
 description: Initialize the Alibaba Cloud ApsaraStack Terraform runtime environment through conversational guidance. Configures provider installation source (Alibaba Cloud mirror, official registry, or local filesystem mirror), plugin cache directory, and temporary dev provider overrides. Trigger phrases: "initialize Terraform environment", "configure terraformrc", "setup tofu mirror", "install local provider", "dev_overrides", "configure provider cache", "Terraform environment preparation", "专有云 Terraform 初始化", "配置 terraform 镜像", "安装 provider 二进制".
 ---
 

@@ -621,6 +621,23 @@ cmd_generate() {
   local hostname
   hostname=$(get_registry_hostname "$tool")
 
+  # NEW: OpenTofu cannot use Aliyun mirror because the mirror only serves
+  # registry.terraform.io providers, not registry.opentofu.org.
+  if [[ "$tool" == "tofu" && "$source" == "network_mirror" ]]; then
+    cat <<EOF
+{"status":"error","error":"Aliyun mirror does not support OpenTofu provider hostname ($(json_escape "$hostname")). Use --source direct or --source filesystem_mirror instead."}
+EOF
+    exit 1
+  fi
+
+  # B-2: Validate filesystem_mirror path exists when specified
+  if [[ "$source" == "filesystem_mirror" && -n "$filesystem_mirror_path" && ! -d "$filesystem_mirror_path" ]]; then
+    cat <<EOF
+{"status":"error","error":"filesystem_mirror path does not exist: $(json_escape "$filesystem_mirror_path")"}
+EOF
+    exit 1
+  fi
+
   local backup_file=""
   if [[ "$dry_run" == "false" && -f "$config_file" ]]; then
     backup_file=$(backup_config "$config_file")
@@ -851,7 +868,7 @@ EOF
   if command -v file &>/dev/null; then
     local file_output
     file_output=$(file "$binary_path" 2>/dev/null || true)
-    if [[ "$file_output" == *"x86_64"* ]] || [[ "$file_output" == *"amd64"* ]]; then
+    if [[ "$file_output" == *"x86_64"* ]] || [[ "$file_output" == *"x86-64"* ]] || [[ "$file_output" == *"amd64"* ]]; then
       binary_arch="amd64"
     elif [[ "$file_output" == *"arm64"* ]] || [[ "$file_output" == *"aarch64"* ]]; then
       binary_arch="arm64"
@@ -869,18 +886,23 @@ EOF
   fi
 
   local arch_match="true"
+  local valid="true"
+  local warning=""
   if [[ "$binary_arch" != "unknown" && "$binary_arch" != "unknown_but_valid_go_binary" && "$binary_arch" != "$host_arch" ]]; then
     arch_match="false"
+    valid="false"
+    warning="Binary architecture ($binary_arch) does not match host architecture ($host_arch)."
   fi
 
   cat <<EOF
 {
-  "valid": true,
+  "valid": $valid,
   "path": "$(json_escape "$binary_path")",
   "version": "$(json_escape "$version")",
   "binary_arch": "$(json_escape "$binary_arch")",
   "host_arch": "$(json_escape "$host_arch")",
-  "arch_match": $arch_match
+  "arch_match": $arch_match,
+  "warning": "$(json_escape "$warning")"
 }
 EOF
 }
@@ -953,7 +975,7 @@ EOF
   current_source=$(detect_source_for_provider "$config_file" "$provider_addr")
 
   local new_provider_installation
-  new_provider_installation=$(generate_provider_installation "$current_source" "$hostname" "" "$install_dir")
+  new_provider_installation=$(generate_provider_installation "$current_source" "$hostname" "$filesystem_mirror_path" "$install_dir")
 
   local plugin_cache_dir=""
   if [[ -f "$config_file" ]]; then

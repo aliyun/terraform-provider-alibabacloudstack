@@ -9,7 +9,7 @@ Complete reference for `provider_installation` configuration, plugin cache, and 
 | Terraform | `~/.terraformrc` | `%APPDATA%/terraform.rc` | `TF_CLI_CONFIG_FILE` |
 | OpenTofu | `~/.tofurc` | `%APPDATA%/tofu.rc` | `TF_CLI_CONFIG_FILE` |
 
-Custom env var path must end with `.tfrc` extension.
+Custom env var path can be any file; Terraform/OpenTofu does not enforce a specific extension.
 
 ## 2. Registry Hostname Differences
 
