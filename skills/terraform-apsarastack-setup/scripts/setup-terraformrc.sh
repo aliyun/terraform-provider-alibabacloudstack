@@ -898,9 +898,12 @@ EOF
     mkdir -p "$config_dir"
   fi
 
-  if ! echo "$merged_content" > "$config_file" 2>/dev/null; then
+  if ! (echo "$merged_content" > "$config_file") 2>/dev/null; then
+    if [[ -n "$backup_file" ]]; then
+      rm -f "$backup_file"
+    fi
     cat <<EOF
-{"status":"error","error":"Failed to write config file: $(json_escape "$config_file")"}
+{"status":"error","error":"Failed to write config file: $(json_escape "$config_file"). Check permissions with: ls -l $(json_escape "$config_file")"}
 EOF
     exit 1
   fi
@@ -1337,9 +1340,12 @@ EOF
     mkdir -p "$config_dir"
   fi
 
-  if ! echo "$merged_content" > "$config_file" 2>/dev/null; then
+  if ! (echo "$merged_content" > "$config_file") 2>/dev/null; then
+    if [[ -n "$backup_file" ]]; then
+      rm -f "$backup_file"
+    fi
     cat <<EOF
-{"installed":false,"error":"Failed to write config file: $(json_escape "$config_file")"}
+{"installed":false,"error":"Failed to write config file: $(json_escape "$config_file"). Remove the copied binary manually: rm -rf $(json_escape "${install_base_dir}/${hostname}/aliyun/alibabacloudstack/${version}")"}
 EOF
     exit 1
   fi
