@@ -180,6 +180,31 @@ bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh generate \
 
 `install-dev` and `generate` reuse the `url`/`path` of the `alibabacloudstack` block they replace, so an existing internal mirror is not rewritten to the public one.
 
+### `init` fails with "could not retrieve authentication checksums"
+
+The ApsaraStack provider is published without registry GPG keys, so both engines verify it against `terraform-provider-alibabacloudstack_<ver>_SHA256SUMS` on GitHub releases. A `direct` install therefore needs `github.com` even when the registry itself answers:
+
+```
+Error while installing aliyun/alibabacloudstack v3.18.0: could not query provider registry for
+registry.opentofu.org/aliyun/alibabacloudstack: failed to retrieve authentication checksums for provider:
+request failed after 2 attempts: Get "https://github.com/aliyun/...": context deadline exceeded
+```
+
+Switch to `network_mirror` with Terraform, or to a populated `filesystem_mirror`, which skips that fetch.
+
+### `generate` reports provider_source "none"
+
+An existing block already resolves the provider through a wildcard, for example:
+
+```hcl
+network_mirror {
+  url     = "https://mirror.internal.example.com/terraform/"
+  include = ["registry.terraform.io/aliyun/*"]
+}
+```
+
+The script leaves that block and its paired `direct` alone rather than adding a duplicate with a narrower pattern. Nothing is wrong; report the `note` field to the user.
+
 ### Missing paths reported as warnings
 
 If the user's config already references a `filesystem_mirror` path or `plugin_cache_dir` that does not exist, the write still succeeds and the JSON carries:

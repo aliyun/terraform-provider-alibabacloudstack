@@ -8,7 +8,7 @@
 
 | Result | Count |
 |--------|-------|
-| PASS | 22 |
+| PASS | 24 |
 | FAIL | 0 |
 | Not executed | 3 |
 
@@ -44,10 +44,13 @@ bash scripts/verify-skill.sh
 | 19 | `tofu init` with `--source filesystem_mirror` | installs `v3.18.0` from the local mirror tree | PASS |
 | 20 | `detect` / `validate-plugin-dir` / `check-mirror` / `verify-binary` | stdout parses as JSON | PASS |
 | 21 | any command against a read-only config file | one JSON error, no shell message, no stray backup | PASS |
+| 22 | existing `include = ["registry.terraform.io/aliyun/*"]` | nothing added, paired `direct` kept, `note` explains the wildcard | PASS |
+| 23 | mirror `path` containing the word `alibabacloudstack` but serving hashicorp | block left alone, requested path used for the new entry | PASS |
 
 ## Notes found while testing
 
 - `include = ["registry.terraform.io/aliyun/alibabacloudstack"]` does **not** make the mirror usable from OpenTofu. Measured: `tofu init` reports `provider registry.opentofu.org/aliyun/alibabacloudstack was not found in any of the search locations`, while `terraform init` installs `v3.18.0 (verified checksum)`. A config that also carries a bare `direct {}` hides this, because OpenTofu silently falls back to `registry.opentofu.org` and the install still succeeds — the success message reads `Signature validation was skipped due to the registry not containing GPG keys for this provider`, which is registry output, not mirror output. Case 17 therefore keeps the explicit rejection.
+- `direct` is not a network-only concern for this provider: both engines fetch `..._SHA256SUMS` from GitHub releases because the registry carries no GPG keys for it. Observed on a throttled network as `failed to retrieve authentication checksums for provider ... context deadline exceeded`. Harness case 18 reports `SKIP` rather than `FAIL` when GitHub is unreachable, and the failure is documented in the FAQ.
 - Terraform evaluates `provider_installation` as a merged set of methods rather than strict first-match, so ordering alone does not protect other providers. A list-less mirror block is what breaks them, which is why trimming now drops such blocks instead of emptying their lists (cases 4, 6).
 - `plugin_cache_dir` must exist before any command runs, otherwise both engines emit a CLI configuration error on every invocation, so `generate` creates it before validating paths (cases 1, 8).
 

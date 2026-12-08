@@ -67,6 +67,9 @@ Ask the user to select one of three mutually exclusive options:
 **Option B: Official registry (`direct`)**
 - Best for: Networks with direct access to `registry.terraform.io` or `registry.opentofu.org`
 - Generated config uses default direct installation
+- Requires `github.com`: this provider is published without registry GPG keys, so both engines fetch `..._SHA256SUMS` from the GitHub release and `init` fails with `could not retrieve authentication checksums` when GitHub is blocked. Ask before choosing this option on a restricted network, and prefer the mirror
+
+When the existing config already routes the provider through a wildcard such as `registry.terraform.io/aliyun/*`, `generate` adds nothing and reports `"provider_source":"none"` with a `note`; relay that instead of claiming a new mirror was configured.
 
 **Option C: Local filesystem mirror (`filesystem_mirror`)**
 - Best for: Completely isolated networks without internet access

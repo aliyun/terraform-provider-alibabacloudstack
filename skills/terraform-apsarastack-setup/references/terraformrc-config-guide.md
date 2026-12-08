@@ -61,6 +61,16 @@ provider_installation {
 - `include` (optional): List of provider source addresses to route through this mirror
 - `exclude` (optional): List of provider source addresses to exclude from this mirror
 
+Entries are glob patterns. `registry.terraform.io/aliyun/*` already covers `alibabacloudstack`, so a config that has such a block needs no additional mirror entry; the setup script detects this and adds nothing. A directory name containing `alibabacloudstack` is not a selector — only `include`/`exclude` entries are read.
+
+OpenTofu cannot use a mirror whose tree is keyed to another hostname. Measured against `https://mirrors.aliyun.com/terraform/`:
+
+```
+tofu init     → provider registry.opentofu.org/aliyun/alibabacloudstack
+                was not found in any of the search locations
+terraform init → Installed aliyun/alibabacloudstack v3.18.0 (verified checksum)
+```
+
 ### 3.2 filesystem_mirror
 
 Installs providers from a local directory with standard hierarchy. Used in air-gapped environments.
