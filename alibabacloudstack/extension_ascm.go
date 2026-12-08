@@ -1092,9 +1092,15 @@ type AscmRoleDataForGet struct {
 	ArId       string `json:"arId"`
 	Privileges []struct {
 		Code                string `json:"code"`
+		Name                string `json:"name"`
 		PrivilegeStructures []struct {
-			Code string `json:"code"`
-			Name string `json:"name"`
+			Code            string `json:"code"`
+			Name            string `json:"name"`
+			PrivilegeGroups []struct {
+				Code string `json:"code"`
+				Name string `json:"name"`
+				Type string `json:"type"`
+			} `json:"privilegeGroups"`
 		} `json:"privilegeStructures"`
 	} `json:"privileges"`
 	RAMRole                  bool   `json:"rAMRole"`
@@ -1117,4 +1123,5 @@ type AscmRoleDataForGet struct {
 	RoleLevel              int    `json:"roleLevel"`
 	Locked                 bool   `json:"locked"`
 	OrganizationVisibility string `json:"organizationVisibility"`
+	Description            string `json:"description"`
 }

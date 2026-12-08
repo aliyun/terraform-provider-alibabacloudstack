@@ -127,7 +127,7 @@ func (s *AscmService) DescribeAscmCustomRole(id string) (response *AscmCustomRol
 
 func (s *AscmService) DescribeAscmRamRoleForRoleid(id string) (role *AscmRoleDataForGet, err error) {
 	did := strings.Split(id, COLON_SEPARATED)
-	request := s.client.NewCommonRequest("POST", "ascm", "2019-05-10", "GetRole", "")
+	request := s.client.NewCommonRequest("POST", "ascm", "2019-05-10", "GetRole", "/ascm/auth/role/getRole")
 	request.QueryParams["roleId"] = did[1]
 	response := AscmGetRoleResponse{}
 	bresponse, err := s.client.ProcessCommonRequest(request)
