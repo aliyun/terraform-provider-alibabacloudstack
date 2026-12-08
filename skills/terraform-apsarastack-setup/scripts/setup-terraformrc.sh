@@ -230,10 +230,24 @@ generate_provider_installation() {
   local plugin_dir="${3:-}"
   local dev_override_dir="${4:-}"
   local mirror_url="${5:-}"
+  local extra_excludes="${6:-}"
 
   local provider_addr="${hostname}/aliyun/alibabacloudstack"
+  local mirror_addr="registry.terraform.io/aliyun/alibabacloudstack"
+  local other_addr="registry.opentofu.org/aliyun/alibabacloudstack"
   local default_url="https://mirrors.aliyun.com/terraform/"
   local url="${mirror_url:-$default_url}"
+
+  local exclude_list="\"${provider_addr}\""
+  if [[ "$provider_addr" != "$mirror_addr" ]]; then
+    exclude_list="${exclude_list}, \"${mirror_addr}\""
+  fi
+  if [[ "$provider_addr" != "$other_addr" ]]; then
+    exclude_list="${exclude_list}, \"${other_addr}\""
+  fi
+  if [[ -n "$extra_excludes" ]]; then
+    exclude_list="${exclude_list}, ${extra_excludes}"
+  fi
 
   cat <<EOF
 provider_installation {
@@ -252,10 +266,10 @@ EOF
       cat <<EOF
   network_mirror {
     url     = "${url}"
-    include = ["${provider_addr}"]
+    include = ["${mirror_addr}"]
   }
   direct {
-    exclude = ["${provider_addr}"]
+    exclude = [${exclude_list}]
   }
 EOF
       ;;
@@ -267,14 +281,22 @@ EOF
     include = ["${provider_addr}"]
   }
   direct {
-    exclude = ["${provider_addr}"]
+    exclude = [${exclude_list}]
   }
 EOF
       ;;
     direct)
-      cat <<EOF
+      if [[ -n "$extra_excludes" ]]; then
+        cat <<EOF
+  direct {
+    exclude = [${extra_excludes}]
+  }
+EOF
+      else
+        cat <<EOF
   direct {}
 EOF
+      fi
       ;;
   esac
 
@@ -283,120 +305,140 @@ EOF
 EOF
 }
 
-# Filter out sub-blocks within provider_installation that contain "alibabacloudstack".
-# Operates on inner content (lines between provider_installation { and }).
-filter_alibabacloudstack_blocks() {
-  awk '
-    /^[[:space:]]*(network_mirror|filesystem_mirror|direct|dev_overrides)[[:space:]]*\{/ {
-      in_block = 1
-      has_apsara = 0
-      lines[0] = $0
-      count = 1
-      depth = 0
-      for (i = 1; i <= length($0); i++) {
-        c = substr($0, i, 1)
-        if (c == "{") depth++
-        if (c == "}") depth--
-      }
-      if ($0 ~ /alibabacloudstack/) has_apsara = 1
-      if (depth <= 0) {
-        in_block = 0
-        if (!has_apsara) {
-          for (i = 0; i < count; i++) print lines[i]
-        }
-      }
-      next
-    }
-    in_block {
-      lines[count++] = $0
-      if ($0 ~ /alibabacloudstack/) has_apsara = 1
-      for (i = 1; i <= length($0); i++) {
-        c = substr($0, i, 1)
-        if (c == "{") depth++
-        if (c == "}") depth--
-      }
-      if (depth <= 0) {
-        in_block = 0
-        if (!has_apsara) {
-          for (i = 0; i < count; i++) print lines[i]
-        }
-      }
-      next
-    }
-    { print }
-  '
-}
-
-# Filter out network_mirror/filesystem_mirror/direct blocks containing "alibabacloudstack".
-# Keeps dev_overrides and blocks for other providers.
-# Operates on inner content (lines between provider_installation { and }).
-filter_apsara_install_methods() {
-  awk '
-    /^[[:space:]]*(network_mirror|filesystem_mirror|direct)[[:space:]]*\{/ {
-      in_block = 1
-      has_apsara = 0
-      lines[0] = $0
-      count = 1
-      depth = 0
-      for (i = 1; i <= length($0); i++) {
-        c = substr($0, i, 1)
-        if (c == "{") depth++
-        if (c == "}") depth--
-      }
-      if ($0 ~ /alibabacloudstack/) has_apsara = 1
-      if (depth <= 0) {
-        in_block = 0
-        if (!has_apsara) {
-          for (i = 0; i < count; i++) print lines[i]
-        }
-      }
-      next
-    }
-    in_block {
-      lines[count++] = $0
-      if ($0 ~ /alibabacloudstack/) has_apsara = 1
-      for (i = 1; i <= length($0); i++) {
-        c = substr($0, i, 1)
-        if (c == "{") depth++
-        if (c == "}") depth--
-      }
-      if (depth <= 0) {
-        in_block = 0
-        if (!has_apsara) {
-          for (i = 0; i < count; i++) print lines[i]
-        }
-      }
-      next
-    }
-    { print }
-  '
-}
-
 # Trim alibabacloudstack entries from a single install-method block.
 # Input: block content (with wrapping braces)
-# Output: trimmed block content, or empty if block should be removed
+# Output: trimmed block, or nothing when no include/exclude list survives -
+# a method without a list matches every provider and would hijack other installs.
 trim_apsara_from_block() {
   local block="$1"
 
-  # Use perl to surgically remove apsara entries from include/exclude lists
-  local trimmed
-  trimmed=$(echo "$block" | perl -0777 -pe '
-    s/"[^"]*alibabacloudstack[^"]*"\s*,\s*//g;
-    s/,\s*"[^"]*alibabacloudstack[^"]*"\s*//g;
-    s/\[\s*"[^"]*alibabacloudstack[^"]*"\s*\]/[]/g;
-    s/^\s*(include|exclude)\s*=\s*\[\s*\]\s*$//gm;
-  ')
+  printf '%s\n' "$block" | perl -0777 -ne '
+    my $t = $_;
+    $t =~ s{\[([^\]]*)\]}{
+      my @keep = grep { $_ =~ /"[^"]+"/ && $_ !~ /alibabacloudstack/ }
+                 split /,/, $1;
+      s/^\s+|\s+$//g for @keep;
+      scalar(@keep) ? "[" . join(", ", @keep) . "]" : "[]";
+    }ge;
+    print $t if $t =~ /(include|exclude)\s*=\s*\[[^\]]+\]/;
+  '
+}
 
-  # Check if trimmed block still has meaningful content beyond braces and blank lines
-  local non_empty
-  non_empty=$(echo "$trimmed" | grep -v '^[[:space:]]*$' | grep -v '^[[:space:]]*[a-z_]*[[:space:]]*{$' | grep -v '^[[:space:]]*}$' || true)
-  if [[ -n "$non_empty" ]]; then
-    echo "$trimmed"
+# Emit only the install-method blocks whose list mentions alibabacloudstack.
+# Input: provider_installation inner content
+# Output: matching blocks, used to inherit url/path from the replaced block only.
+select_apsara_blocks() {
+  awk '
+    function flush(   i, d) {
+      if (in_block && buf ~ /alibabacloudstack/) print buf
+      in_block = 0
+      buf = ""
+    }
+    function scan(   i, c) {
+      for (i = 1; i <= length($0); i++) {
+        c = substr($0, i, 1)
+        if (c == "{") depth++
+        if (c == "}") depth--
+      }
+    }
+    /^[[:space:]]*(network_mirror|filesystem_mirror|direct)[[:space:]]*\{/ {
+      flush()
+      in_block = 1
+      buf = $0
+      depth = 0
+      scan()
+      if (depth <= 0) flush()
+      next
+    }
+    in_block {
+      buf = buf "\n" $0
+      scan()
+      if (depth <= 0) flush()
+      next
+    }
+    END { flush() }
+  '
+}
+
+# Remove every direct block from provider_installation inner content.
+strip_direct_blocks() {
+  awk '
+    function scan(   i, c) {
+      for (i = 1; i <= length($0); i++) {
+        c = substr($0, i, 1)
+        if (c == "{") depth++
+        if (c == "}") depth--
+      }
+    }
+    /^[[:space:]]*direct[[:space:]]*\{/ { in_block = 1; depth = 0; scan(); if (depth <= 0) in_block = 0; next }
+    in_block { scan(); if (depth <= 0) in_block = 0; next }
+    { print }
+  '
+}
+
+# List the quoted entries used by existing direct blocks, one per line.
+# Bare blocks print BARE, blocks using include print KEEP (their lists cannot be
+# rewritten as exclusions without inverting their meaning).
+collect_direct_entries() {
+  awk '
+    function scan(   i, c) {
+      for (i = 1; i <= length($0); i++) {
+        c = substr($0, i, 1)
+        if (c == "{") depth++
+        if (c == "}") depth--
+      }
+    }
+    function flush(   line, rest, tok) {
+      if (!in_block) return
+      if (buf ~ /include[[:space:]]*=/) print "KEEP"
+      else if (buf !~ /exclude[[:space:]]*=[[:space:]]*\[[^\]]+\]/) print "BARE"
+      else {
+        line = buf
+        while (match(line, /"[^"]*"/)) {
+          tok = substr(line, RSTART, RLENGTH)
+          print tok
+          line = substr(line, RSTART + RLENGTH)
+        }
+      }
+      in_block = 0
+      buf = ""
+    }
+    /^[[:space:]]*direct[[:space:]]*\{/ {
+      flush()
+      in_block = 1
+      buf = $0
+      depth = 0
+      scan()
+      if (depth <= 0) flush()
+      next
+    }
+    in_block {
+      buf = buf "\n" $0
+      scan()
+      if (depth <= 0) flush()
+      next
+    }
+    END { flush() }
+  '
+}
+
+# Union of the exclusions already present in user direct blocks, formatted for
+# direct.exclude. Empty output means the user blocks must be left untouched.
+old_direct_excludes() {
+  local report entries
+  report=$(printf '%s\n' "$1" | collect_direct_entries)
+  if [[ "$report" == *"KEEP"* ]]; then
+    return 0
   fi
+  entries=$(printf '%s\n' "$report" | grep '^"' | grep -v 'aliyun/alibabacloudstack' || true)
+  if [[ -n "$entries" ]]; then
+    printf '%s' "$entries" | paste -sd',' - | sed 's/,/, /g'
+  fi
+  return 0
 }
 
 # Trim apsara entries from provider_installation inner content.
-# Replaces filter_apsara_install_methods for merge_config use.
+# Trim apsara entries from provider_installation inner content.
 # Operates on inner content (lines between provider_installation { and }).
 trim_apsara_from_pi_content() {
   local content="$1"
@@ -507,6 +549,17 @@ extract_filesystem_mirror_path_from_pi() {
   '
 }
 
+# Remove old direct blocks only when they are safe to fold into the generated one.
+strip_mergeable_direct_blocks() {
+  local content
+  content=$(cat)
+  if [[ -n "$(printf '%s\n' "$content" | collect_direct_entries | grep '^KEEP$' || true)" ]]; then
+    printf '%s\n' "$content"
+  else
+    printf '%s\n' "$content" | strip_direct_blocks
+  fi
+}
+
 # Extract dev_overrides block from provider_installation inner content.
 extract_dev_overrides() {
   awk '
@@ -605,7 +658,7 @@ merge_config() {
   # N-1: Trim apsara entries from old install methods (list-level trimming)
   local filtered_old=""
   if [[ -n "$old_pi_content" ]]; then
-    filtered_old=$(trim_apsara_from_pi_content "$old_pi_content" | strip_dev_overrides)
+    filtered_old=$(trim_apsara_from_pi_content "$old_pi_content" | strip_dev_overrides | strip_mergeable_direct_blocks)
   fi
 
   # Build merged provider_installation block
@@ -761,75 +814,72 @@ cmd_generate() {
   local hostname
   hostname=$(get_registry_hostname "$tool")
 
-  # NEW: OpenTofu cannot use Aliyun mirror because the mirror only serves
-  # registry.terraform.io providers, not registry.opentofu.org.
   if [[ "$tool" == "tofu" && "$source" == "network_mirror" ]]; then
     cat <<EOF
-{"status":"error","error":"Aliyun mirror does not support OpenTofu provider hostname ($(json_escape "$hostname")). Use --source direct or --source filesystem_mirror instead."}
+{"status":"error","error":"OpenTofu resolves aliyun/alibabacloudstack as registry.opentofu.org, but https://mirrors.aliyun.com/terraform/ only mirrors the registry.terraform.io tree. Use --source direct or --source filesystem_mirror with --tool tofu."}
 EOF
     exit 1
   fi
 
-  # B-2: Validate filesystem_mirror path exists when specified
+  local old_pi=""
+  if [[ -f "$config_file" ]]; then
+    old_pi=$(extract_provider_installation "$config_file")
+  fi
+  local apsara_pi=""
+  if [[ -n "$old_pi" ]]; then
+    apsara_pi=$(printf '%s\n' "$old_pi" | select_apsara_blocks)
+  fi
+
+  if [[ -z "$mirror_url" && "$source" == "network_mirror" && -n "$apsara_pi" ]]; then
+    mirror_url=$(printf '%s\n' "$apsara_pi" | extract_mirror_url)
+  fi
+  if [[ -z "$filesystem_mirror_path" && "$source" == "filesystem_mirror" && -n "$apsara_pi" ]]; then
+    filesystem_mirror_path=$(printf '%s\n' "$apsara_pi" | extract_filesystem_mirror_path_from_pi)
+  fi
+  local extra_excludes=""
+  if [[ -n "$old_pi" ]]; then
+    extra_excludes=$(old_direct_excludes "$old_pi")
+  fi
+
   if [[ "$source" == "filesystem_mirror" && -n "$filesystem_mirror_path" && ! -d "$filesystem_mirror_path" ]]; then
     cat <<EOF
-{"status":"error","error":"filesystem_mirror path does not exist: $(json_escape "$filesystem_mirror_path")"}
+{"status":"error","error":"filesystem_mirror path does not exist: $(json_escape "$filesystem_mirror_path"). Create it and populate the mirror, or pass an existing directory."}
 EOF
     exit 1
-  fi
-
-  local backup_file=""
-  if [[ "$dry_run" == "false" && -f "$config_file" ]]; then
-    backup_file=$(backup_config "$config_file")
-  fi
-
-  # N-2: Inherit old mirror url if not specified
-  if [[ -z "$mirror_url" && "$source" == "network_mirror" && -f "$config_file" ]]; then
-    local old_pi
-    old_pi=$(extract_provider_installation "$config_file")
-    if [[ -n "$old_pi" ]]; then
-      mirror_url=$(echo "$old_pi" | extract_mirror_url)
-    fi
-  fi
-
-  # N-2: Inherit old filesystem_mirror path if not specified
-  if [[ -z "$filesystem_mirror_path" && "$source" == "filesystem_mirror" && -f "$config_file" ]]; then
-    local old_pi
-    old_pi=$(extract_provider_installation "$config_file")
-    if [[ -n "$old_pi" ]]; then
-      filesystem_mirror_path=$(echo "$old_pi" | extract_filesystem_mirror_path_from_pi)
-    fi
   fi
 
   local new_provider_installation
-  new_provider_installation=$(generate_provider_installation "$source" "$hostname" "$filesystem_mirror_path" "$dev_override_dir" "$mirror_url")
+  new_provider_installation=$(generate_provider_installation "$source" "$hostname" "$filesystem_mirror_path" "$dev_override_dir" "$mirror_url" "$extra_excludes")
 
   local merged_content
   merged_content=$(merge_config "$config_file" "$plugin_cache_dir" "$new_provider_installation")
 
-  # B-2 full: Validate all filesystem_mirror paths and plugin_cache_dir in merged config
-  if [[ "$dry_run" == "false" ]]; then
-    local fs_paths
-    fs_paths=$(echo "$merged_content" | grep -o 'path[[:space:]]*=[[:space:]]*"[^"]*"' | sed 's/.*"\([^"]*\)".*/\1/' || true)
-    local missing_paths=""
-    while IFS= read -r path; do
-      if [[ -n "$path" && ! -d "$path" ]]; then
-        missing_paths+="$path "
-      fi
-    done <<< "$fs_paths"
+  if [[ -n "$plugin_cache_dir" && ! -d "$plugin_cache_dir" ]]; then
+    mkdir -p "$plugin_cache_dir"
+  fi
 
-    local final_cache_dir
-    final_cache_dir=$(echo "$merged_content" | grep '^[[:space:]]*plugin_cache_dir[[:space:]]*=' | sed 's/.*= *"\(.*\)".*/\1/' || true)
-    if [[ -n "$final_cache_dir" && ! -d "$final_cache_dir" ]]; then
-      missing_paths+="$final_cache_dir "
+  local missing_paths=""
+  local checked_path
+  while IFS= read -r checked_path; do
+    if [[ -n "$checked_path" && ! -d "$checked_path" ]]; then
+      missing_paths+="$checked_path "
     fi
+  done < <(printf '%s\n' "$merged_content" | grep -o 'path[[:space:]]*=[[:space:]]*"[^"]*"' | sed 's/.*"\([^"]*\)".*/\1/')
 
-    if [[ -n "$missing_paths" ]]; then
-      cat <<EOF
-{"status":"error","error":"The following paths do not exist: $(json_escape "$missing_paths"). Create them first or verify the path is correct."}
-EOF
-      exit 1
-    fi
+  local final_cache_dir
+  final_cache_dir=$(printf '%s\n' "$merged_content" | grep '^[[:space:]]*plugin_cache_dir[[:space:]]*=' | sed 's/.*= *"\(.*\)".*/\1/' || true)
+  if [[ -n "$final_cache_dir" && ! -d "$final_cache_dir" ]]; then
+    missing_paths+="$final_cache_dir "
+  fi
+
+  local warnings_json="[]"
+  if [[ -n "$missing_paths" ]]; then
+    echo "WARNING: existing provider_installation paths are missing and will break init: ${missing_paths}" >&2
+    local escaped_missing
+    escaped_missing=$(json_escape "$missing_paths")
+    local warn_prefix='["Missing paths in existing configuration: '
+    local warn_suffix='"]'
+    warnings_json="${warn_prefix}${escaped_missing}${warn_suffix}"
   fi
 
   if [[ "$dry_run" == "true" ]]; then
@@ -837,9 +887,9 @@ EOF
     exit 0
   fi
 
-  # Create plugin_cache_dir if specified and missing
-  if [[ -n "$plugin_cache_dir" && ! -d "$plugin_cache_dir" ]]; then
-    mkdir -p "$plugin_cache_dir"
+  local backup_file=""
+  if [[ -f "$config_file" ]]; then
+    backup_file=$(backup_config "$config_file")
   fi
 
   local config_dir
@@ -870,7 +920,8 @@ EOF
   "plugin_cache_dir": "$(json_escape "$plugin_cache_dir")",
   "filesystem_mirror_path": "$(json_escape "$filesystem_mirror_path")",
   "mirror_url": "$(json_escape "$mirror_url")",
-  "dev_override_dir": "$(json_escape "$dev_override_dir")"
+  "dev_override_dir": "$(json_escape "$dev_override_dir")",
+  "warnings": $warnings_json
 }
 EOF
 }
@@ -1056,7 +1107,9 @@ EOF
   if command -v file &>/dev/null; then
     local file_output
     file_output=$(file "$binary_path" 2>/dev/null || true)
-    if [[ "$file_output" == *"x86_64"* ]] || [[ "$file_output" == *"x86-64"* ]] || [[ "$file_output" == *"amd64"* ]]; then
+    if [[ "$file_output" == *"universal binary"* ]] && [[ "$file_output" == *"x86_64"* ]] && [[ "$file_output" == *"arm64"* ]]; then
+      binary_arch="$host_arch"
+    elif [[ "$file_output" == *"x86_64"* ]] || [[ "$file_output" == *"x86-64"* ]] || [[ "$file_output" == *"amd64"* ]]; then
       binary_arch="amd64"
     elif [[ "$file_output" == *"arm64"* ]] || [[ "$file_output" == *"aarch64"* ]]; then
       binary_arch="arm64"
@@ -1208,41 +1261,40 @@ EOF
 
   local install_dir="${install_base_dir}/${hostname}/aliyun/alibabacloudstack/${version}/${os_arch}"
   local install_path="${install_dir}/terraform-provider-alibabacloudstack_v${version}"
-
-  mkdir -p "$install_dir"
-  cp "$binary_path" "$install_path"
-  chmod +x "$install_path"
-
-  # Update config file with dev_overrides
-  local backup_file=""
-  if [[ -f "$config_file" ]]; then
-    backup_file=$(backup_config "$config_file")
-  fi
-
   local provider_addr="${hostname}/aliyun/alibabacloudstack"
+
+  local old_pi=""
+  if [[ -f "$config_file" ]]; then
+    old_pi=$(extract_provider_installation "$config_file")
+  fi
   local current_source
   current_source=$(detect_source_for_provider "$config_file" "$provider_addr")
 
-  # N-2: Inherit old mirror url if not specified
-  if [[ -z "$mirror_url" && "$current_source" == "network_mirror" && -f "$config_file" ]]; then
-    local old_pi
-    old_pi=$(extract_provider_installation "$config_file")
-    if [[ -n "$old_pi" ]]; then
-      mirror_url=$(echo "$old_pi" | extract_mirror_url)
+  local apsara_pi=""
+  if [[ -n "$old_pi" ]]; then
+    apsara_pi=$(printf '%s\n' "$old_pi" | select_apsara_blocks)
+  fi
+
+  if [[ -z "$mirror_url" && "$current_source" == "network_mirror" && -n "$apsara_pi" ]]; then
+    mirror_url=$(printf '%s\n' "$apsara_pi" | extract_mirror_url)
+  fi
+
+  if [[ -z "$filesystem_mirror_path" && "$current_source" == "filesystem_mirror" && -n "$apsara_pi" ]]; then
+    filesystem_mirror_path=$(printf '%s\n' "$apsara_pi" | extract_filesystem_mirror_path_from_pi)
+    if [[ -n "$filesystem_mirror_path" ]]; then
+      install_base_dir="$filesystem_mirror_path"
+      install_dir="${install_base_dir}/${hostname}/aliyun/alibabacloudstack/${version}/${os_arch}"
+      install_path="${install_dir}/terraform-provider-alibabacloudstack_v${version}"
     fi
   fi
 
-  # N-2: Inherit old filesystem_mirror path if not specified
-  if [[ -z "$filesystem_mirror_path" && "$current_source" == "filesystem_mirror" && -f "$config_file" ]]; then
-    local old_pi
-    old_pi=$(extract_provider_installation "$config_file")
-    if [[ -n "$old_pi" ]]; then
-      filesystem_mirror_path=$(echo "$old_pi" | extract_filesystem_mirror_path_from_pi)
-    fi
+  local extra_excludes=""
+  if [[ -n "$old_pi" ]]; then
+    extra_excludes=$(old_direct_excludes "$old_pi")
   fi
 
   local new_provider_installation
-  new_provider_installation=$(generate_provider_installation "$current_source" "$hostname" "$filesystem_mirror_path" "$install_dir" "$mirror_url")
+  new_provider_installation=$(generate_provider_installation "$current_source" "$hostname" "$filesystem_mirror_path" "$install_dir" "$mirror_url" "$extra_excludes")
 
   local plugin_cache_dir=""
   if [[ -f "$config_file" ]]; then
@@ -1251,6 +1303,33 @@ EOF
 
   local merged_content
   merged_content=$(merge_config "$config_file" "$plugin_cache_dir" "$new_provider_installation")
+
+  local missing_paths=""
+  local checked_path
+  while IFS= read -r checked_path; do
+    if [[ -n "$checked_path" && ! -d "$checked_path" ]]; then
+      missing_paths+="$checked_path "
+    fi
+  done < <(printf '%s\n' "$merged_content" | grep -o 'path[[:space:]]*=[[:space:]]*"[^"]*"' | sed 's/.*"\([^"]*\)".*/\1/')
+
+  local warnings_json="[]"
+  if [[ -n "$missing_paths" ]]; then
+    echo "WARNING: existing provider_installation paths are missing and will break init: ${missing_paths}" >&2
+    local escaped_missing
+    escaped_missing=$(json_escape "$missing_paths")
+    local warn_prefix='["Missing paths in existing configuration: '
+    local warn_suffix='"]'
+    warnings_json="${warn_prefix}${escaped_missing}${warn_suffix}"
+  fi
+
+  mkdir -p "$install_dir"
+  cp "$binary_path" "$install_path"
+  chmod +x "$install_path"
+
+  local backup_file=""
+  if [[ -f "$config_file" ]]; then
+    backup_file=$(backup_config "$config_file")
+  fi
 
   local config_dir
   config_dir=$(dirname "$config_file")
@@ -1270,9 +1349,12 @@ EOF
     backup_json="\"$(json_escape "$backup_file")\""
   fi
 
+  local self_path
+  self_path=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")
+
   local restore_commands=""
   if [[ -n "$backup_file" ]]; then
-    restore_commands="    \"bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh restore --backup $(json_escape "$backup_file")\","
+    restore_commands="    \"bash $(json_escape "$self_path") restore --backup $(json_escape "$backup_file")\","
   else
     restore_commands="    \"rm -f $(json_escape "$config_file")\","
   fi
@@ -1285,6 +1367,7 @@ EOF
   "dev_override_dir": "$(json_escape "$install_dir")",
   "config_file": "$(json_escape "$config_file")",
   "backup_file": $backup_json,
+  "warnings": $warnings_json,
   "restore_commands": [
 $restore_commands
     "rm -rf $(json_escape "${install_base_dir}/${hostname}/aliyun/alibabacloudstack/${version}")"
