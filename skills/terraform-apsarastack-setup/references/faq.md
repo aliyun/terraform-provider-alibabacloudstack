@@ -132,7 +132,7 @@ ls -la ~/.terraformrc.backup.*
 **Restore from a specific backup:**
 ```bash
 # Using the setup script
-bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh restore \
+bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh restore \
   --backup ~/.terraformrc.backup.20261203_143052
 
 # Or manually
@@ -167,7 +167,7 @@ The setup script uses **incremental merge**: it only modifies blocks related to 
 By default, `filesystem_mirror` uses the standard plugin directory (`~/.terraform.d/plugins`). To use a custom path:
 
 ```bash
-bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh generate \
+bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh generate \
   --source filesystem_mirror \
   --filesystem-mirror-path "/mnt/terraform-plugins"
 ```
@@ -177,7 +177,7 @@ bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terra
 The `validate-plugin-dir` command can automatically create missing directories:
 
 ```bash
-bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh validate-plugin-dir \
+bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh validate-plugin-dir \
   --dir "$HOME/.terraform.d/plugins" \
   --create-if-missing
 ```

@@ -12,7 +12,7 @@ Conversational wizard to initialize the local Terraform/OpenTofu environment for
 Run the detection script to gather environment information:
 
 ```bash
-bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh detect
+bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh detect
 ```
 
 The script outputs a JSON summary. Parse and present to the user:
@@ -94,14 +94,14 @@ Run the script to generate the configuration:
 
 ```bash
 # network_mirror example
-bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh generate \
+bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh generate \
   --tool terraform \
   --source network_mirror \
   --plugin-cache-dir "$HOME/.terraform.d/plugin-cache" \
   --dry-run
 
 # filesystem_mirror example with custom path
-bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh generate \
+bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh generate \
   --tool terraform \
   --source filesystem_mirror \
   --filesystem-mirror-path "/mnt/terraform-plugins" \
@@ -124,7 +124,7 @@ The script guarantees:
 Run the validation script:
 
 ```bash
-bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh validate-plugin-dir \
+bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh validate-plugin-dir \
   --dir "$HOME/.terraform.d/plugins" \
   --create-if-missing
 ```
@@ -154,7 +154,7 @@ The script returns JSON:
 If Phase 2 selected `filesystem_mirror`, additionally check:
 
 ```bash
-bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh check-mirror \
+bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh check-mirror \
   --dir "$HOME/.terraform.d/plugins" \
   --hostname registry.terraform.io
 ```
@@ -179,7 +179,7 @@ Ask for the absolute path to the provider binary (e.g., `/Users/xxx/terraform-pr
 Run:
 
 ```bash
-bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh verify-binary \
+bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh verify-binary \
   --path "/path/to/binary" \
   --hostname registry.terraform.io
 ```
@@ -211,7 +211,7 @@ Returns JSON:
 Run:
 
 ```bash
-bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh install-dev \
+bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh install-dev \
   --binary "/path/to/binary" \
   --plugin-dir "$HOME/.terraform.d/plugins" \
   --hostname registry.terraform.io \
@@ -242,7 +242,7 @@ Returns JSON:
   "config_file": "/Users/xxx/.terraformrc",
   "backup_file": "/Users/xxx/.terraformrc.backup.20261203_143052",
   "restore_commands": [
-    "bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh restore --backup /Users/xxx/.terraformrc.backup.20261203_143052",
+    "bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh restore --backup /Users/xxx/.terraformrc.backup.20261203_143052",
     "rm -rf /Users/xxx/.terraform.d/plugins/registry.terraform.io/aliyun/alibabacloudstack/3.18.99"
   ]
 }
@@ -284,23 +284,29 @@ terraform {
     }
   }
 }
+
+provider "alibabacloudstack" {
+  region = "cn-hangzhou"
+}
 EOF
 ```
 
-### Step 5.2: Run init and analyze output
+### Step 5.2: Run init and plan to verify provider loading
 
 ```bash
 cd "$VERIFY_DIR"
 terraform init -no-color 2>&1
+terraform plan -input=false -no-color 2>&1 || true
 ```
 
-(Use `tofu init` if OpenTofu was selected in Phase 2.)
+(Use `tofu init` / `tofu plan` if OpenTofu was selected in Phase 2.)
 
 **Analyze the output:**
 
 | Output signature | Meaning | Action |
 |------------------|---------|--------|
-| `Terraform has been successfully initialized` | Provider loaded successfully | Verification passed |
+| `Provider development overrides are in effect` | Dev binary is correctly loaded and overriding the official release | Verification passed (dev provider) |
+| `Terraform has been successfully initialized` | Provider downloaded/resolved successfully | Verification passed (official provider) |
 | `connection refused` / `TLS handshake timeout` / `context deadline exceeded` | Network issue | Check mirror configuration or network connectivity |
 | `provider registry.terraform.io/aliyun/alibabacloudstack` not found | Provider not found in mirror/filesystem | Check mirror URL or filesystem_mirror directory structure |
 | `checksum list has no SHA-256 hash` / `locked` | Lock file conflict with dev provider | Advise deleting `.terraform.lock.hcl` |

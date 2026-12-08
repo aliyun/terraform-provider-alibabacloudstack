@@ -164,11 +164,41 @@ detect_source_for_provider() {
 
   while IFS= read -r line; do
     if [[ "$line" =~ ^[[:space:]]*network_mirror[[:space:]]*\{ ]]; then
-      in_block=1; depth=1; has_provider=0; block_type="network_mirror"
+      in_block=1; depth=0; has_provider=0; block_type="network_mirror"
+      for ((i=0; i<${#line}; i++)); do
+        local c="${line:$i:1}"
+        if [[ "$c" == "{" ]]; then ((depth++)); fi
+        if [[ "$c" == "}" ]]; then ((depth--)); fi
+      done
+      if [[ "$line" == *"$provider_addr"* ]]; then
+        has_provider=1
+      fi
+      if [[ "$depth" -le 0 ]]; then
+        in_block=0
+        if [[ "$has_provider" == 1 ]]; then
+          echo "$block_type"
+          return
+        fi
+      fi
       continue
     fi
     if [[ "$line" =~ ^[[:space:]]*filesystem_mirror[[:space:]]*\{ ]]; then
-      in_block=1; depth=1; has_provider=0; block_type="filesystem_mirror"
+      in_block=1; depth=0; has_provider=0; block_type="filesystem_mirror"
+      for ((i=0; i<${#line}; i++)); do
+        local c="${line:$i:1}"
+        if [[ "$c" == "{" ]]; then ((depth++)); fi
+        if [[ "$c" == "}" ]]; then ((depth--)); fi
+      done
+      if [[ "$line" == *"$provider_addr"* ]]; then
+        has_provider=1
+      fi
+      if [[ "$depth" -le 0 ]]; then
+        in_block=0
+        if [[ "$has_provider" == 1 ]]; then
+          echo "$block_type"
+          return
+        fi
+      fi
       continue
     fi
     if [[ "$in_block" == 1 ]]; then
@@ -265,6 +295,7 @@ filter_alibabacloudstack_blocks() {
         if (c == "{") depth++
         if (c == "}") depth--
       }
+      if ($0 ~ /alibabacloudstack/) has_apsara = 1
       if (depth <= 0) {
         in_block = 0
         if (!has_apsara) {
@@ -293,8 +324,98 @@ filter_alibabacloudstack_blocks() {
   '
 }
 
+# Filter out network_mirror/filesystem_mirror/direct blocks containing "alibabacloudstack".
+# Keeps dev_overrides and blocks for other providers.
+# Operates on inner content (lines between provider_installation { and }).
+filter_apsara_install_methods() {
+  awk '
+    /^[[:space:]]*(network_mirror|filesystem_mirror|direct)[[:space:]]*\{/ {
+      in_block = 1
+      has_apsara = 0
+      lines[0] = $0
+      count = 1
+      depth = 0
+      for (i = 1; i <= length($0); i++) {
+        c = substr($0, i, 1)
+        if (c == "{") depth++
+        if (c == "}") depth--
+      }
+      if ($0 ~ /alibabacloudstack/) has_apsara = 1
+      if (depth <= 0) {
+        in_block = 0
+        if (!has_apsara) {
+          for (i = 0; i < count; i++) print lines[i]
+        }
+      }
+      next
+    }
+    in_block {
+      lines[count++] = $0
+      if ($0 ~ /alibabacloudstack/) has_apsara = 1
+      for (i = 1; i <= length($0); i++) {
+        c = substr($0, i, 1)
+        if (c == "{") depth++
+        if (c == "}") depth--
+      }
+      if (depth <= 0) {
+        in_block = 0
+        if (!has_apsara) {
+          for (i = 0; i < count; i++) print lines[i]
+        }
+      }
+      next
+    }
+    { print }
+  '
+}
+
+# Extract dev_overrides block from provider_installation inner content.
+extract_dev_overrides() {
+  awk '
+    /^[[:space:]]*dev_overrides[[:space:]]*\{/ {
+      in_block=1; depth=0
+      for (i=1; i<=length($0); i++) {
+        c=substr($0,i,1)
+        if (c=="{") depth++
+        if (c=="}") depth--
+      }
+      print
+      if (depth<=0) { in_block=0; next }
+      next
+    }
+    in_block {
+      for (i=1; i<=length($0); i++) {
+        c=substr($0,i,1)
+        if (c=="{") depth++
+        if (c=="}") depth--
+      }
+      print
+      if (depth<=0) in_block=0
+      next
+    }
+  '
+}
+
+# Remove dev_overrides block from provider_installation inner content.
+strip_dev_overrides() {
+  awk '
+    /^[[:space:]]*dev_overrides[[:space:]]*\{/ { skip=1; depth=1; next }
+    skip {
+      for (i=1; i<=length($0); i++) {
+        c=substr($0,i,1)
+        if (c=="{") depth++
+        if (c=="}") depth--
+      }
+      if (depth<=0) skip=0
+      next
+    }
+    { print }
+  '
+}
+
 # Merge new config with existing file content.
 # Preserves non-alibabacloudstack provider_installation blocks and other settings.
+# Output order within provider_installation: dev_overrides > new methods > old blocks
 merge_config() {
   local existing_file="$1"
   local new_plugin_cache="$2"
@@ -321,24 +442,54 @@ merge_config() {
     final_plugin_cache="$old_plugin_cache"
   fi
 
-  # Build merged provider_installation block
-  local merged_pi=""
-  merged_pi+="provider_installation {"
-
-  # Add old non-alibabacloudstack content (block-level filter)
-  if [[ -n "$old_pi_content" ]]; then
-    local filtered_old
-    filtered_old=$(echo "$old_pi_content" | filter_alibabacloudstack_blocks)
-    if [[ -n "$filtered_old" ]]; then
-      merged_pi+=$'\n'"$filtered_old"
-    fi
-  fi
-
-  # Add new alibabacloudstack config (extract inner lines from generated block)
+  # Extract new inner content (without wrapping provider_installation { ... })
   local new_pi_inner
   new_pi_inner=$(echo "$new_provider_installation" | tail -n +2 | sed '$d')
+
+  # Extract dev_overrides from new config
+  local new_dev_overrides=""
   if [[ -n "$new_pi_inner" ]]; then
-    merged_pi+=$'\n'"$new_pi_inner"
+    new_dev_overrides=$(echo "$new_pi_inner" | extract_dev_overrides)
+  fi
+
+  # Extract dev_overrides from old config (preserve if new doesn't have it)
+  local old_dev_overrides=""
+  if [[ -n "$old_pi_content" && -z "$new_dev_overrides" ]]; then
+    old_dev_overrides=$(echo "$old_pi_content" | extract_dev_overrides)
+  fi
+
+  # Extract new install methods (excluding dev_overrides)
+  local new_install_methods=""
+  if [[ -n "$new_pi_inner" ]]; then
+    new_install_methods=$(echo "$new_pi_inner" | strip_dev_overrides)
+  fi
+
+  # Filter old apsara install methods and dev_overrides (both handled separately)
+  local filtered_old=""
+  if [[ -n "$old_pi_content" ]]; then
+    filtered_old=$(echo "$old_pi_content" | filter_apsara_install_methods | strip_dev_overrides)
+  fi
+
+  # Build merged provider_installation block
+  local merged_pi="provider_installation {"
+
+  # 1. dev_overrides (must be first per Terraform spec)
+  local final_dev_overrides="$new_dev_overrides"
+  if [[ -z "$final_dev_overrides" ]]; then
+    final_dev_overrides="$old_dev_overrides"
+  fi
+  if [[ -n "$final_dev_overrides" ]]; then
+    merged_pi+=$'\n'"$final_dev_overrides"
+  fi
+
+  # 2. New apsara install methods (placed before old blocks to avoid catch-all shadowing)
+  if [[ -n "$new_install_methods" ]]; then
+    merged_pi+=$'\n'"$new_install_methods"
+  fi
+
+  # 3. Old non-apsara blocks
+  if [[ -n "$filtered_old" ]]; then
+    merged_pi+=$'\n'"$filtered_old"
   fi
 
   merged_pi+=$'\n'"}"
@@ -393,7 +544,12 @@ cmd_detect() {
     tofu_version="{\"installed\":false}"
   fi
 
-  config_file=$(get_config_file "terraform")
+  # Prefer terraform config; fallback to tofu config if terraform is not installed
+  local detect_tool="terraform"
+  if ! command -v terraform &>/dev/null && command -v tofu &>/dev/null; then
+    detect_tool="tofu"
+  fi
+  config_file=$(get_config_file "$detect_tool")
   config_exists="false"
   if [[ -f "$config_file" ]]; then
     config_exists="true"
@@ -479,6 +635,11 @@ cmd_generate() {
   if [[ "$dry_run" == "true" ]]; then
     echo "$merged_content"
     exit 0
+  fi
+
+  # Create plugin_cache_dir if specified and missing
+  if [[ -n "$plugin_cache_dir" && ! -d "$plugin_cache_dir" ]]; then
+    mkdir -p "$plugin_cache_dir"
   fi
 
   local config_dir
@@ -731,6 +892,7 @@ EOF
 cmd_install_dev() {
   local binary_path=""
   local plugin_dir=""
+  local filesystem_mirror_path=""
   local hostname="registry.terraform.io"
   local version=""
   local tool="terraform"
@@ -740,6 +902,7 @@ cmd_install_dev() {
     case "$1" in
       --binary) binary_path="$2"; shift 2 ;;
       --plugin-dir) plugin_dir="$2"; shift 2 ;;
+      --filesystem-mirror-path) filesystem_mirror_path="$2"; shift 2 ;;
       --hostname) hostname="$2"; shift 2 ;;
       --version) version="$2"; shift 2 ;;
       --tool) tool="$2"; shift 2 ;;
@@ -766,7 +929,13 @@ EOF
   local os_arch
   os_arch=$(get_os_arch)
 
-  local install_dir="${plugin_dir}/${hostname}/aliyun/alibabacloudstack/${version}/${os_arch}"
+  # Use filesystem_mirror_path as base if provided and source is filesystem_mirror
+  local install_base_dir="$plugin_dir"
+  if [[ -n "$filesystem_mirror_path" ]]; then
+    install_base_dir="$filesystem_mirror_path"
+  fi
+
+  local install_dir="${install_base_dir}/${hostname}/aliyun/alibabacloudstack/${version}/${os_arch}"
   local install_path="${install_dir}/terraform-provider-alibabacloudstack_v${version}"
 
   mkdir -p "$install_dir"
@@ -812,6 +981,13 @@ EOF
     backup_json="\"$(json_escape "$backup_file")\""
   fi
 
+  local restore_commands=""
+  if [[ -n "$backup_file" ]]; then
+    restore_commands="    \"bash skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh restore --backup $(json_escape "$backup_file")\","
+  else
+    restore_commands="    \"rm -f $(json_escape "$config_file")\","
+  fi
+
   cat <<EOF
 {
   "installed": true,
@@ -821,8 +997,8 @@ EOF
   "config_file": "$(json_escape "$config_file")",
   "backup_file": $backup_json,
   "restore_commands": [
-    "bash provider-apsarastack/skills/terraform-apsarastack-setup/scripts/setup-terraformrc.sh restore --backup $(json_escape "$backup_file")",
-    "rm -rf $(json_escape "${plugin_dir}/${hostname}/aliyun/alibabacloudstack/${version}")"
+$restore_commands
+    "rm -rf $(json_escape "${install_base_dir}/${hostname}/aliyun/alibabacloudstack/${version}")"
   ]
 }
 EOF
