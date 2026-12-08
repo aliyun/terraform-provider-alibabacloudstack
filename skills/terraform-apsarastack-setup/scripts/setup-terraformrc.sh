@@ -195,6 +195,49 @@ EOF
 EOF
 }
 
+# Filter out sub-blocks within provider_installation that contain "alibabacloudstack".
+# Operates on inner content (lines between provider_installation { and }).
+filter_alibabacloudstack_blocks() {
+  awk '
+    /^[[:space:]]*(network_mirror|filesystem_mirror|direct|dev_overrides)[[:space:]]*\{/ {
+      in_block = 1
+      has_apsara = 0
+      lines[0] = $0
+      count = 1
+      depth = 0
+      for (i = 1; i <= length($0); i++) {
+        c = substr($0, i, 1)
+        if (c == "{") depth++
+        if (c == "}") depth--
+      }
+      if (depth <= 0) {
+        in_block = 0
+        if (!has_apsara) {
+          for (i = 0; i < count; i++) print lines[i]
+        }
+      }
+      next
+    }
+    in_block {
+      lines[count++] = $0
+      if ($0 ~ /alibabacloudstack/) has_apsara = 1
+      for (i = 1; i <= length($0); i++) {
+        c = substr($0, i, 1)
+        if (c == "{") depth++
+        if (c == "}") depth--
+      }
+      if (depth <= 0) {
+        in_block = 0
+        if (!has_apsara) {
+          for (i = 0; i < count; i++) print lines[i]
+        }
+      }
+      next
+    }
+    { print }
+  '
+}
+
 # Merge new config with existing file content.
 # Preserves non-alibabacloudstack provider_installation blocks and other settings.
 merge_config() {
@@ -227,10 +270,10 @@ merge_config() {
   local merged_pi=""
   merged_pi+="provider_installation {"
 
-  # Add old non-alibabacloudstack content
+  # Add old non-alibabacloudstack content (block-level filter)
   if [[ -n "$old_pi_content" ]]; then
     local filtered_old
-    filtered_old=$(echo "$old_pi_content" | grep -v 'alibabacloudstack' || true)
+    filtered_old=$(echo "$old_pi_content" | filter_alibabacloudstack_blocks)
     if [[ -n "$filtered_old" ]]; then
       merged_pi+=$'\n'"$filtered_old"
     fi
