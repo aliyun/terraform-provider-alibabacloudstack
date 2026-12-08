@@ -69,7 +69,15 @@ func TestAccAlibabacloudStackAscm_CustomRoleBasic(t *testing.T) {
 	var v *AscmCustomRole
 
 	resourceId := "alibabacloudstack_ascm_custom_role.default"
-	ra := resourceAttrInit(resourceId, testAccCheckAscmCustomRole)
+	baseMap := make(map[string]string, len(testAccCheckAscmCustomRole))
+	for k, v := range testAccCheckAscmCustomRole {
+		baseMap[k] = v
+	}
+	if isGetRoleAvailable(t) {
+		baseMap["owner_organization_name"] = CHECKSET
+		baseMap["ar_id"] = CHECKSET
+	}
+	ra := resourceAttrInit(resourceId, baseMap)
 	serviceFunc := func() interface{} {
 		return &AscmService{testAccProvider.Meta().(*connectivity.AlibabacloudStackClient)}
 	}
@@ -114,9 +122,7 @@ func TestAccAlibabacloudStackAscm_CustomRoleBasic(t *testing.T) {
 						"is_locked":               "false",
 						"locked":                  "false",
 						"owner_organization_id":   CHECKSET,
-						"owner_organization_name": CHECKSET,
 						"role_type":               "ROLETYPE_ASCM",
-						"ar_id":                   CHECKSET,
 						"ram_role":                "false",
 						"privilege_details.#":     CHECKSET,
 					}),
@@ -175,9 +181,9 @@ var testAccCheckAscmCustomRole = map[string]string{
 	"is_locked":               "false",
 	"locked":                  "false",
 	"owner_organization_id":   CHECKSET,
-	"owner_organization_name": CHECKSET,
+	"owner_organization_name": "",
 	"role_type":               "ROLETYPE_ASCM",
-	"ar_id":                   CHECKSET,
+	"ar_id":                   "",
 	"ram_role":                "false",
 	"privilege_details.#":     CHECKSET,
 }

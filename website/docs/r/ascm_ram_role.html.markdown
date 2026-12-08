@@ -41,6 +41,18 @@ The following attributes are exported:
 
 * `id` - Ram Role Name of the user.
 * `role_id` - The ID of the ram role.
+* `code` - The code of the ram role.
+* `active` - Whether the ram role is active.
+* `default` - Whether the ram role is default.
+* `enable` - Whether the ram role is enabled.
+* `is_locked` - Whether the ram role is locked. **NOTE:** This field requires the `GetRole` API to be registered on the target environment. On older environments (e.g. v3.16.x / v3.18.0~v3.18.3) where `GetRole` is not available, this field will always be `false`.
+* `locked` - Whether the ram role is locked. **NOTE:** This field requires the `GetRole` API. On older environments where `GetRole` is not available, this field will always be `false`.
+* `owner_organization_id` - The ID of the owner organization.
+* `owner_organization_name` - The name of the owner organization. **NOTE:** This field requires the `GetRole` API to be registered on the target environment. On older environments where `GetRole` is not available, this field will be empty.
+* `role_type` - The type of the ram role.
+* `ar_id` - The ARN ID of the ram role. **NOTE:** This field requires the `GetRole` API to be registered on the target environment. On older environments where `GetRole` is not available, this field will be empty.
+* `ram_role` - Whether this is a RAM role.
+* `privileges` - A list of privileges assigned to the ram role. **NOTE:** Detailed privilege information requires the `GetRole` API. On older environments where `GetRole` is not available, this list will be empty.
 
 ## Import
 

@@ -51,8 +51,9 @@ func TestAccAlibabacloudStackAscmRamRolesDataSource(t *testing.T) {
 		}),
 	}
 
+	getRoleAvailable := isGetRoleAvailable(t)
 	var existAscmRamRolesMapFunc = func(rand int) map[string]string {
-		return map[string]string{
+		m := map[string]string{
 			"ids.#":                           "1",
 			"roles.#":                         "1",
 			"roles.0.id":                      CHECKSET,
@@ -73,6 +74,11 @@ func TestAccAlibabacloudStackAscmRamRolesDataSource(t *testing.T) {
 			"roles.0.ar_id":                   CHECKSET,
 			"roles.0.privileges.#":            CHECKSET,
 		}
+		if !getRoleAvailable {
+			m["roles.0.owner_organization_name"] = ""
+			m["roles.0.ar_id"] = ""
+		}
+		return m
 	}
 
 	var fakeAscmRamRolesMapFunc = func(rand int) map[string]string {

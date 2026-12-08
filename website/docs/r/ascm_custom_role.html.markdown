@@ -90,6 +90,18 @@ The following attributes are exported:
 * `id` - The ID of the custom role. The format is `<role_name>:<role_id>`.
 * `role_id` - The internal ID of the custom role.
 * `role_name` - The name of the custom role.
+* `code` - The code of the custom role.
+* `active` - Whether the custom role is active.
+* `default` - Whether the custom role is default.
+* `enable` - Whether the custom role is enabled.
+* `is_locked` - Whether the custom role is locked. **NOTE:** This field requires the `GetRole` API to be registered on the target environment. On older environments (e.g. v3.16.x / v3.18.0~v3.18.3) where `GetRole` is not available, this field will always be `false`.
+* `locked` - Whether the custom role is locked. **NOTE:** This field requires the `GetRole` API. On older environments where `GetRole` is not available, this field will always be `false`.
+* `owner_organization_id` - The ID of the owner organization.
+* `owner_organization_name` - The name of the owner organization. **NOTE:** This field requires the `GetRole` API to be registered on the target environment. On older environments where `GetRole` is not available, this field will be empty.
+* `role_type` - The type of the custom role.
+* `ar_id` - The ARN ID of the custom role. **NOTE:** This field requires the `GetRole` API to be registered on the target environment. On older environments where `GetRole` is not available, this field will be empty.
+* `ram_role` - Whether this is a RAM role.
+* `privilege_details` - A list of privilege details assigned to the custom role. **NOTE:** Detailed privilege information requires the `GetRole` API. On older environments where `GetRole` is not available, this list will be empty.
 
 ## Import
 

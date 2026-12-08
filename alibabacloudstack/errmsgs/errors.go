@@ -23,8 +23,8 @@ import (
 
 	//"github.com/aliyun/aliyun-datahub-sdk-go/datahub"
 
-	"github.com/aliyun/fc-go-sdk"
 	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss"
+	"github.com/aliyun/fc-go-sdk"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
@@ -37,7 +37,7 @@ const (
 	MessageInstanceNotFound = "instance is not found"
 	Throttling              = "Throttling"
 	ServiceUnavailable      = "ServiceUnavailable"
-	ReuqestFailed           = "Reuqest Failed"
+	RequestFailed           = "Request Failed"
 	HostNotFound            = "HostNotFound"
 
 	// RAM Instance Not Found
@@ -96,7 +96,7 @@ func GetNotFoundErrorFromString(str string) error {
 
 func GetRequestFailedError(str string) error {
 	return &ProviderError{
-		errorCode: ReuqestFailed,
+		errorCode: RequestFailed,
 		message:   str,
 	}
 }

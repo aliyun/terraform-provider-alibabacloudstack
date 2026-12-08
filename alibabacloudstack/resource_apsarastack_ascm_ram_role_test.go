@@ -5,13 +5,41 @@ import (
 	"testing"
 
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
+	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/errmsgs"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 )
+
+func isGetRoleAvailable(t *testing.T) bool {
+	client, err := sharedClientForRegion("")
+	if err != nil {
+		t.Logf("[WARN] GetRole probe: failed to create client: %s", err)
+		return false
+	}
+	c, ok := client.(*connectivity.AlibabacloudStackClient)
+	if !ok {
+		t.Logf("[WARN] GetRole probe: unexpected client type %T", client)
+		return false
+	}
+	ascmService := AscmService{c}
+	_, err = ascmService.DescribeAscmRamRoleForRoleid("probe:0")
+	if err != nil && errmsgs.IsExpectedErrors(err, "ascm.auth.EntityNotExist.Role") {
+		return true
+	}
+	return false
+}
 
 func TestAccAlibabacloudStackAscm_RamRoleBasic(t *testing.T) {
 	var v *AscmRoleData
 	resourceId := "alibabacloudstack_ascm_ram_role.default"
-	ra := resourceAttrInit(resourceId, ascmramroleRoleBasicMap)
+	baseMap := make(map[string]string, len(ascmramroleRoleBasicMap))
+	for k, v := range ascmramroleRoleBasicMap {
+		baseMap[k] = v
+	}
+	if isGetRoleAvailable(t) {
+		baseMap["owner_organization_name"] = CHECKSET
+		baseMap["ar_id"] = CHECKSET
+	}
+	ra := resourceAttrInit(resourceId, baseMap)
 	serviceFunc := func() interface{} {
 		return &AscmService{testAccProvider.Meta().(*connectivity.AlibabacloudStackClient)}
 	}
@@ -52,9 +80,7 @@ func TestAccAlibabacloudStackAscm_RamRoleBasic(t *testing.T) {
 						"is_locked":               "false",
 						"locked":                  "false",
 						"owner_organization_id":   CHECKSET,
-						"owner_organization_name": CHECKSET,
 						"role_type":               CHECKSET,
-						"ar_id":                   CHECKSET,
 						"ram_role":                CHECKSET,
 						"privileges.#":            CHECKSET,
 					}),
@@ -86,9 +112,7 @@ func TestAccAlibabacloudStackAscm_RamRoleBasic(t *testing.T) {
 						"is_locked":               "false",
 						"locked":                  "false",
 						"owner_organization_id":   CHECKSET,
-						"owner_organization_name": CHECKSET,
 						"role_type":               CHECKSET,
-						"ar_id":                   CHECKSET,
 						"ram_role":                CHECKSET,
 						"privileges.#":            CHECKSET,
 					}),
@@ -107,7 +131,15 @@ func TestAccAlibabacloudStackAscm_RamRoleBasic(t *testing.T) {
 func TestAccAlibabacloudStackAscm_RamRoleRaw(t *testing.T) {
 	var v *AscmRoleData
 	resourceId := "alibabacloudstack_ascm_ram_role.default"
-	ra := resourceAttrInit(resourceId, ascmramroleRoleRawMap)
+	baseMap := make(map[string]string, len(ascmramroleRoleRawMap))
+	for k, v := range ascmramroleRoleRawMap {
+		baseMap[k] = v
+	}
+	if isGetRoleAvailable(t) {
+		baseMap["owner_organization_name"] = CHECKSET
+		baseMap["ar_id"] = CHECKSET
+	}
+	ra := resourceAttrInit(resourceId, baseMap)
 	serviceFunc := func() interface{} {
 		return &AscmService{testAccProvider.Meta().(*connectivity.AlibabacloudStackClient)}
 	}
@@ -148,9 +180,7 @@ func TestAccAlibabacloudStackAscm_RamRoleRaw(t *testing.T) {
 						"is_locked":                   "false",
 						"locked":                      "false",
 						"owner_organization_id":       CHECKSET,
-						"owner_organization_name":     CHECKSET,
 						"role_type":                   CHECKSET,
-						"ar_id":                       CHECKSET,
 						"ram_role":                    CHECKSET,
 						"privileges.#":                CHECKSET,
 					}),
@@ -191,9 +221,9 @@ var ascmramroleRoleRawMap = map[string]string{
 	"is_locked":                   "false",
 	"locked":                      "false",
 	"owner_organization_id":       CHECKSET,
-	"owner_organization_name":     CHECKSET,
+	"owner_organization_name":     "",
 	"role_type":                   CHECKSET,
-	"ar_id":                       CHECKSET,
+	"ar_id":                       "",
 	"ram_role":                    CHECKSET,
 	"privileges.#":                CHECKSET,
 }
@@ -211,9 +241,9 @@ var ascmramroleRoleBasicMap = map[string]string{
 	"is_locked":               "false",
 	"locked":                  "false",
 	"owner_organization_id":   CHECKSET,
-	"owner_organization_name": CHECKSET,
+	"owner_organization_name": "",
 	"role_type":               CHECKSET,
-	"ar_id":                   CHECKSET,
+	"ar_id":                   "",
 	"ram_role":                CHECKSET,
 	"privileges.#":            CHECKSET,
 }
