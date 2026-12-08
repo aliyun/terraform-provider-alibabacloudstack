@@ -290,6 +290,108 @@ data "alibabacloudstack_kvstore_instance_classes" "update" {
 `, name, VSwitchCommonTestCase, RandomPasswordTestCase(12, 2))
 }
 
+func TestAccAlibabacloudStackKVStoreInstance_cloudNative(t *testing.T) {
+	var instance *r_kvstore.DBInstanceAttribute
+	resourceId := "alibabacloudstack_kvstore_instance.default"
+	ra := resourceAttrInit(resourceId, KVStoreInstanceCheckMap)
+	rc := resourceCheckInitWithDescribeMethod(resourceId, &instance, func() interface{} {
+		return &KvstoreService{testAccProvider.Meta().(*connectivity.AlibabacloudStackClient)}
+	}, "DescribeKVstoreInstance")
+	rac := resourceAttrCheckInit(rc, ra)
+	testAccCheck := rac.resourceAttrMapUpdateSet()
+
+	rand := getAccTestRandInt(10000, 99999)
+	name := fmt.Sprintf("tf-testAccKVStoreCloudNative%d", rand)
+	testAccConfig := resourceTestAccConfigFunc(resourceId, name, testAccKVStoreInstanceCloudNativeDependence)
+	ResourceTest(t, resource.TestCase{
+		PreCheck: func() {
+			testAccPreCheck(t, resourceId)
+		},
+		IDRefreshName:     resourceId,
+		Providers:         testAccProviders,
+		ExternalProviders: testAccExternalProviders,
+		CheckDestroy:      rac.checkResourceDestroy(),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"instance_name":  "${var.name}",
+					"vswitch_id":     "${alibabacloudstack_vpc_vswitch.default.id}",
+					"instance_type":  "Redis",
+					"engine_version": string(KVStore7Dot0),
+					"deploy_mode":    "CloudNative",
+					"instance_class": "${data.alibabacloudstack_kvstore_instance_classes.default.instance_classes.0.id}",
+					"shard_count":    2,
+					"replica_count":  1,
+					"link_mode":      "proxy",
+					"rw_split":       "close",
+					"node_type":      "double",
+					"password":       "${random_password.password.0.result}",
+					"security_ips":   []string{"10.168.1.11", "10.168.1.12"},
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"instance_name":  name,
+						"engine_version": string(KVStore7Dot0),
+						"deploy_mode":    "CloudNative",
+						"shard_count":    "2",
+						"replica_count":  "1",
+						"link_mode":      "proxy",
+						"rw_split":       "close",
+						"node_type":      "double",
+						"security_ips.#": "2",
+					}),
+				),
+			},
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"password": "${random_password.password.1.result}",
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{}),
+				),
+			},
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"instance_name": "${var.name}_updated",
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"instance_name": name + "_updated",
+					}),
+				),
+			},
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"maintain_start_time": "02:00Z",
+					"maintain_end_time":   "03:00Z",
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"maintain_start_time": "02:00Z",
+						"maintain_end_time":   "03:00Z",
+					}),
+				),
+			},
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"security_ips": []string{"10.168.1.21", "10.168.1.22", "10.168.1.23"},
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"security_ips.#": "3",
+					}),
+				),
+			},
+			{
+				ResourceName:      resourceId,
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateVerifyIgnore: []string{"password", "cpu_type", "deploy_mode", "link_mode", "rw_split", "replica_count", "instance_class"},
+			},
+		},
+	})
+}
+
 func testAccKVStoreInstanceMultiZoneDependence(name string) string {
 	return fmt.Sprintf(`
 variable "name" {
@@ -334,4 +436,25 @@ data "alibabacloudstack_kvstore_instance_classes" "update" {
   memory         = 4
 }
 `, name, VpcCommonTestCase, RandomPasswordTestCase(12, 2))
+}
+
+func testAccKVStoreInstanceCloudNativeDependence(name string) string {
+	return fmt.Sprintf(`
+variable "name" {
+    default = "%s"
+}
+
+%s
+
+%s
+
+data "alibabacloudstack_kvstore_instance_classes" "default" {
+  engine         = "Redis"
+  engine_version = "7.0"
+  architecture   = "cluster"
+  edition_type   = "enterprise"
+  node_type      = "double"
+  sorted_by      = "Memory"
+}
+`, name, VSwitchCommonTestCase, RandomPasswordTestCase(12, 2))
 }

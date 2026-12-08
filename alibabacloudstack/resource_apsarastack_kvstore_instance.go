@@ -693,7 +693,17 @@ func resourceAlibabacloudStackKVStoreInstanceRead(d *schema.ResourceData, meta i
 	}
 
 	connectivity.SetResourceData(d, object.InstanceName, "tair_instance_name", "instance_name")
-	d.Set("instance_class", object.InstanceClass)
+	// For CloudNative instances, the API may return a different instance_class than what was requested.
+	// To avoid perpetual plan diffs, preserve the user-configured value when deploy_mode is CloudNative.
+	if v, ok := d.GetOk("deploy_mode"); ok && v.(string) == "CloudNative" {
+		if userClass, ok := d.GetOk("instance_class"); ok {
+			d.Set("instance_class", userClass)
+		} else {
+			d.Set("instance_class", object.InstanceClass)
+		}
+	} else {
+		d.Set("instance_class", object.InstanceClass)
+	}
 	// Currently, the query interface does not return whether it is an enterprise version, can only judge from the type
 	if strings.HasPrefix(object.InstanceClass, strings.ToLower(object.InstanceType)+".amber.") {
 		d.Set("series", "enterprise")
@@ -801,7 +811,13 @@ func resourceAlibabacloudStackKVStoreInstanceDelete(d *schema.ResourceData, meta
 
 	stateConf := BuildStateConf([]string{"Creating", "Active", "Deleting"}, []string{}, d.Timeout(schema.TimeoutDelete), 10*time.Second, kvstoreService.RdsKvstoreInstanceStateRefreshFunc(d.Id(), []string{}))
 	_, err = stateConf.WaitForState()
-	return errmsgs.WrapError(err)
+	if err != nil {
+		return errmsgs.WrapError(err)
+	}
+	// Add extra wait time for backend asynchronous cleanup (e.g., network resources)
+	// to avoid dependency errors when deleting related VPC resources.
+	time.Sleep(30 * time.Second)
+	return nil
 }
 
 func refreshParameters(d *schema.ResourceData, meta interface{}) error {
