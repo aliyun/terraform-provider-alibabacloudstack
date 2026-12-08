@@ -100,6 +100,10 @@ func dataSourceAlibabacloudStackAscmRoles() *schema.Resource {
 							Type:     schema.TypeInt,
 							Computed: true,
 						},
+						"owner_organization_name": {
+							Type:     schema.TypeString,
+							Computed: true,
+						},
 						"assume_role_policy_document": {
 							Type:     schema.TypeString,
 							Computed: true,
@@ -111,6 +115,70 @@ func dataSourceAlibabacloudStackAscmRoles() *schema.Resource {
 						"code": {
 							Type:     schema.TypeString,
 							Computed: true,
+						},
+						"is_locked": {
+							Type:     schema.TypeBool,
+							Computed: true,
+						},
+						"locked": {
+							Type:     schema.TypeBool,
+							Computed: true,
+						},
+						"ar_id": {
+							Type:     schema.TypeString,
+							Computed: true,
+						},
+						"privileges": {
+							Type:     schema.TypeList,
+							Computed: true,
+							Elem: &schema.Resource{
+								Schema: map[string]*schema.Schema{
+									"code": {
+										Type:     schema.TypeString,
+										Computed: true,
+									},
+									"name": {
+										Type:     schema.TypeString,
+										Computed: true,
+									},
+									"privilege_structures": {
+										Type:     schema.TypeList,
+										Computed: true,
+										Elem: &schema.Resource{
+											Schema: map[string]*schema.Schema{
+												"code": {
+													Type:     schema.TypeString,
+													Computed: true,
+												},
+												"name": {
+													Type:     schema.TypeString,
+													Computed: true,
+												},
+												"privilege_groups": {
+													Type:     schema.TypeList,
+													Computed: true,
+													Elem: &schema.Resource{
+														Schema: map[string]*schema.Schema{
+															"code": {
+																Type:     schema.TypeString,
+																Computed: true,
+															},
+															"name": {
+																Type:     schema.TypeString,
+																Computed: true,
+															},
+															"type": {
+																Type:     schema.TypeString,
+																Computed: true,
+															},
+														},
+													},
+												},
+											},
+										},
+									},
+								},
+							},
 						},
 					},
 				},
@@ -200,11 +268,41 @@ func dataSourceAlibabacloudStackAscmRolesRead(d *schema.ResourceData, meta inter
 			"assume_role_policy_document": rg.AssumeRolePolicyDocument,
 			"organization_visibility":     rg.OrganizationVisibility,
 		}
-		if rg.RoleType == "ROLETYPE_RAMROLEAUTHORIZATION" {
-			ramRole, err := ascmservice.DescribeAscmRamRoleForRoleid(roleid)
-			if err == nil {
-				mapping["assume_role_policy_document"] = ramRole.AssumeRolePolicyDocument
+		// Use GetRole API to enrich role details with full nested structure.
+		ramRole, err := ascmservice.DescribeAscmRamRoleForRoleid(roleid)
+		if err == nil {
+			mapping["assume_role_policy_document"] = ramRole.AssumeRolePolicyDocument
+			mapping["owner_organization_name"] = ramRole.OwnerOrganizationName
+			mapping["is_locked"] = ramRole.IsLocked
+			mapping["locked"] = ramRole.Locked
+			mapping["ar_id"] = ramRole.ArId
+			privileges := make([]map[string]interface{}, 0, len(ramRole.Privileges))
+			for _, p := range ramRole.Privileges {
+				privilegeMap := map[string]interface{}{
+					"code": p.Code,
+					"name": p.Name,
+				}
+				structures := make([]map[string]interface{}, 0, len(p.PrivilegeStructures))
+				for _, s := range p.PrivilegeStructures {
+					structureMap := map[string]interface{}{
+						"code": s.Code,
+						"name": s.Name,
+					}
+					groups := make([]map[string]interface{}, 0, len(s.PrivilegeGroups))
+					for _, g := range s.PrivilegeGroups {
+						groups = append(groups, map[string]interface{}{
+							"code": g.Code,
+							"name": g.Name,
+							"type": g.Type,
+						})
+					}
+					structureMap["privilege_groups"] = groups
+					structures = append(structures, structureMap)
+				}
+				privilegeMap["privilege_structures"] = structures
+				privileges = append(privileges, privilegeMap)
 			}
+			mapping["privileges"] = privileges
 		}
 		ids = append(ids, roleid)
 		s = append(s, mapping)
