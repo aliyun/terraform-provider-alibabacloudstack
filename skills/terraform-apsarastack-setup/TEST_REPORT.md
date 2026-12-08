@@ -8,7 +8,7 @@
 
 | Result | Count |
 |--------|-------|
-| PASS | 22 |
+| PASS | 25 |
 | FAIL | 0 |
 | Not executed | 3 |
 
@@ -42,6 +42,8 @@ Harness: `mktemp -d` sandbox per case, `HOME` redirected so the operator's real 
 | 21 | `generate --tool tofu --source network_mirror` | exit 1 with the `registry.opentofu.org` explanation | PASS |
 | 22 | `tofu init` with `--source direct` and with a local mirror tree | installs `v3.18.0` both ways | PASS |
 | 23 | `detect` / `validate-plugin-dir` / `check-mirror` / `verify-binary` stdout | parseable JSON | PASS |
+| 24 | `generate` on a read-only config file | single JSON error, no shell message, no backup left behind | PASS |
+| 25 | `install-dev` on a read-only config file | JSON error names the copied binary to remove | PASS |
 
 ## Notes found while testing
 
@@ -69,7 +71,7 @@ Harness: `mktemp -d` sandbox per case, `HOME` redirected so the operator's real 
 | B-2 pre-existing bad path failed silently at init | Blocker | Fixed | cases 10, 12 |
 | BLK-1 path validation blocked the documented fresh-host flow | Blocker | Fixed | cases 1, 3 |
 | Duplicate `direct {}` blocks | Low | Fixed | case 6 |
-| Read-only config leaks a shell line before JSON | Low | Open | stderr is not suppressed by the write guard |
+| Read-only config leaks a shell line before JSON | Low | Fixed | cases 24, 25 |
 
 ## Test environment
 
