@@ -17,9 +17,11 @@ import (
 func init() {
 	resource.AddTestSweepers("alibabacloudstack_ascm_custom_role", &resource.Sweeper{
 		Name: "alibabacloudstack_ascm_custom_role",
-		F: func(region string) error { return SweeperFunc(
-			sweeperEntry{fn: testSweepAscmCustomRoles, precise: []string{"tf-testAccCustomRole"}, broad: broadPrefixes, fatal: true},
-		) },
+		F: func(region string) error {
+			return SweeperFunc(
+				sweeperEntry{fn: testSweepAscmCustomRoles, precise: []string{"tf-testAccCustomRole"}, broad: broadPrefixes, fatal: true},
+			)
+		},
 	})
 }
 
