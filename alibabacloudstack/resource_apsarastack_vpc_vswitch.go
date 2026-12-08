@@ -252,7 +252,7 @@ func resourceAlibabacloudStackSwitchDelete(d *schema.ResourceData, meta interfac
 			// Retry only on downstream dependencies (e.g. ENIs of a just-released instance not yet detached),
 			// throttling from too-frequent operations (TaskConflict), or transient server-side errors (5xx/Throttling);
 			// fail immediately on other errors to avoid indiscriminate retries slowing down destruction and masking the real error.
-			if errmsgs.IsExpectedErrors(err, "DependencyViolation", "TaskConflict") || errmsgs.NeedRetry(err) {
+			if errmsgs.IsExpectedErrors(err, "DependencyViolation", "TaskConflict", "InternalError") || errmsgs.NeedRetry(err) {
 				return resource.RetryableError(errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, d.Id(), request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg))
 			}
 			return resource.NonRetryableError(errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, d.Id(), request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg))
