@@ -135,7 +135,8 @@ func TestAccAlibabacloudStackAscm_RamRoleRaw(t *testing.T) {
 	for k, v := range ascmramroleRoleRawMap {
 		baseMap[k] = v
 	}
-	if isGetRoleAvailable(t) {
+	getRoleAvailable := isGetRoleAvailable(t)
+	if getRoleAvailable {
 		baseMap["owner_organization_name"] = CHECKSET
 		baseMap["ar_id"] = CHECKSET
 	}
@@ -149,6 +150,14 @@ func TestAccAlibabacloudStackAscm_RamRoleRaw(t *testing.T) {
 	rand := getAccTestRandInt(10000, 20000)
 	name := fmt.Sprintf("tf-ascmramrole-raw%v", rand)
 	testAccConfig := resourceTestAccConfigFunc(resourceId, name, testascmramroleconfigbasic)
+	importIgnore := []string{}
+	if !getRoleAvailable {
+		// On older environments (v3.16.x / v3.18.0~3.18.3) GetRole is unavailable,
+		// and ListRoles does not return assume_role_policy_document.
+		// Import can only restore fields from the fallback path, so this field
+		// will remain empty in state and must be ignored during verification.
+		importIgnore = append(importIgnore, "assume_role_policy_document")
+	}
 	ResourceTest(t, resource.TestCase{
 		PreCheck: func() {
 			testAccPreCheck(t, resourceId)
@@ -190,7 +199,7 @@ func TestAccAlibabacloudStackAscm_RamRoleRaw(t *testing.T) {
 				ResourceName:            resourceId,
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{},
+				ImportStateVerifyIgnore: importIgnore,
 			},
 		},
 	})

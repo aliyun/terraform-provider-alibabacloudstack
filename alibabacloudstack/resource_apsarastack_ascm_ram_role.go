@@ -311,7 +311,9 @@ func setAscmRamRoleFromListRoles(d *schema.ResourceData, object *AscmRoleData) e
 	d.Set("organization_visibility", organizationVisibility)
 	d.Set("role_id", object.ID)
 	d.Set("role_range", object.RoleRange)
-	d.Set("assume_role_policy_document", object.AssumeRolePolicyDocument)
+	if object.AssumeRolePolicyDocument != "" {
+		d.Set("assume_role_policy_document", object.AssumeRolePolicyDocument)
+	}
 	d.Set("description", object.Description)
 	d.Set("code", object.Code)
 	d.Set("active", object.Active)
