@@ -131,16 +131,7 @@ func TestAccAlibabacloudStackAscm_RamRoleRaw(t *testing.T) {
 					"description":             "TestRawRamRole",
 					"organization_visibility": "organizationVisibility.global",
 					"role_range":              "roleRange.rawRamRole",
-					"assume_role_policy_document": TfRawString(`jsonencode({
-					  Version = "1"
-					  Statement = [{
-					    Action = "sts:AssumeRole"
-					    Effect = "Allow"
-					    Principal = {
-					      RAM = ["acs:ram::${data.alibabacloudstack_account.current.id}:root"]
-					    }
-					  }]
-					})`),
+					"assume_role_policy_document": TfRawString(`"{\"Version\":\"1\",\"Statement\":[{\"Action\":\"sts:AssumeRole\",\"Effect\":\"Allow\",\"Principal\":{\"RAM\":[\"acs:ram::1234567890123456:root\"]}}]}"`),
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
@@ -148,7 +139,7 @@ func TestAccAlibabacloudStackAscm_RamRoleRaw(t *testing.T) {
 						"description":                 "TestRawRamRole",
 						"organization_visibility":     "global",
 						"role_range":                  "roleRange.rawRamRole",
-						"assume_role_policy_document": CHECKSET,
+						"assume_role_policy_document": `{"Version":"1","Statement":[{"Action":"sts:AssumeRole","Effect":"Allow","Principal":{"RAM":["acs:ram::1234567890123456:root"]}}]}`,
 						"role_id":                     CHECKSET,
 						"code":                        CHECKSET,
 						"active":                      "true",
