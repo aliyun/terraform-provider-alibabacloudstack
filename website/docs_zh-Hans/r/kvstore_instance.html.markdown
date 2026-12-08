@@ -110,7 +110,12 @@ resource "alibabacloudstack_kvstore_instance" "default" {
 * `password` - (可选，敏感字段) 用于连接实例的密码。密码必须为8到32个字符长，并至少包含以下三种字符类型：大写字母、小写字母、数字和特殊字符(! @ # $ % ^ & * ( ) _ + - =)。如果未指定，则只有在设置密码后才能访问实例。
 * `kms_encrypted_password` - (可选) KMS加密的实例密码。如果指定了`password`，此字段将被忽略。
 * `kms_encryption_context` - (可选) 用于解密`kms_encrypted_password`的加密上下文。仅当设置了`kms_encrypted_password`时有效。
-* `engine_version` - (可选，变更时重建) 数据库引擎版本。默认值为`5.0`。
+* `engine_version` - (可选，变更时重建) 数据库引擎版本。有效值：`2.8`、`4.0`、`5.0`、`6.0`、`7.0`。默认值为`5.0`。
+* `deploy_mode` - (可选，变更时重建) 实例的部署模式。有效值：`CloudNative`（云原生）、`Standard`（标准）。设置为`CloudNative`时创建云原生实例。
+* `shard_count` - (可选，变更时重建) 分片数量。云原生集群实例需要指定此参数。
+* `replica_count` - (可选，变更时重建) 每个分片的副本数量。
+* `link_mode` - (可选，变更时重建) 实例的链接模式。有效值：`proxy`（代理模式）、`direct`（直连模式）。
+* `rw_split` - (可选，变更时重建) 是否开启读写分离。有效值：`open`（开启）、`close`（关闭）。
 * `zone_id` - (可选，变更时重建) 实例所在的主可用区ID。与`availability_zone`冲突。
 * `secondary_zone_id` - (可选，变更时重建) 备可用区ID。如果指定该参数，将创建多可用区（双可用区）实例；否则创建单可用区实例。可通过数据源`alibabacloudstack_kvstore_zones`的`multi_zone_ids`属性获取。
 * `availability_zone` - (可选，变更时重建，已废弃) 'availability_zone'字段已被废弃，并将在未来的版本中移除。请改用新字段`zone_id`。与`zone_id`冲突。

@@ -71,6 +71,46 @@ func resourceAlibabacloudStackKVStoreInstance() *schema.Resource {
 				ForceNew: true,
 				Optional: true,
 				Default:  KVStore5Dot0,
+				ValidateFunc: validation.StringInSlice([]string{
+					string(KVStore2Dot8),
+					string(KVStore4Dot0),
+					string(KVStore5Dot0),
+					string(KVStore6Dot0),
+					string(KVStore7Dot0),
+				}, false),
+			},
+			"deploy_mode": {
+				Type:         schema.TypeString,
+				ForceNew:     true,
+				Optional:     true,
+				ValidateFunc: validation.StringInSlice([]string{"CloudNative", "Standard"}, false),
+				Description:  "The deployment mode of the instance. Valid values: `CloudNative`, `Standard`.",
+			},
+			"shard_count": {
+				Type:        schema.TypeInt,
+				ForceNew:    true,
+				Optional:    true,
+				Description: "The number of shards. This parameter is required for cloud native cluster instances.",
+			},
+			"replica_count": {
+				Type:        schema.TypeInt,
+				ForceNew:    true,
+				Optional:    true,
+				Description: "The number of replicas per shard.",
+			},
+			"link_mode": {
+				Type:         schema.TypeString,
+				ForceNew:     true,
+				Optional:     true,
+				ValidateFunc: validation.StringInSlice([]string{"proxy", "direct"}, false),
+				Description:  "The link mode of the instance. Valid values: `proxy`, `direct`.",
+			},
+			"rw_split": {
+				Type:         schema.TypeString,
+				ForceNew:     true,
+				Optional:     true,
+				ValidateFunc: validation.StringInSlice([]string{"open", "close"}, false),
+				Description:  "Whether to enable read-write splitting. Valid values: `open`, `close`.",
 			},
 			"zone_id": {
 				Type:          schema.TypeString,
@@ -264,6 +304,21 @@ func resourceAlibabacloudStackKVStoreInstanceCreate(d *schema.ResourceData, meta
 	}
 	if v, ok := d.GetOk("engine_version"); ok {
 		request["EngineVersion"] = v.(string)
+	}
+	if v, ok := d.GetOk("deploy_mode"); ok {
+		request["DeployMode"] = v.(string)
+	}
+	if v, ok := d.GetOk("shard_count"); ok {
+		request["ShardCount"] = v.(int)
+	}
+	if v, ok := d.GetOk("replica_count"); ok {
+		request["ReplicaCount"] = v.(int)
+	}
+	if v, ok := d.GetOk("link_mode"); ok {
+		request["LinkMode"] = v.(string)
+	}
+	if v, ok := d.GetOk("rw_split"); ok {
+		request["RWSplit"] = v.(string)
 	}
 	if v, ok := d.GetOk("instance_class"); ok {
 		request["InstanceClass"] = v.(string)
@@ -657,6 +712,19 @@ func resourceAlibabacloudStackKVStoreInstanceRead(d *schema.ResourceData, meta i
 	d.Set("maintain_start_time", object.MaintainStartTime)
 	d.Set("maintain_end_time", object.MaintainEndTime)
 	d.Set("node_type", object.NodeType)
+	d.Set("shard_count", object.ShardCount)
+	if v, ok := d.GetOk("deploy_mode"); ok {
+		d.Set("deploy_mode", v)
+	}
+	if v, ok := d.GetOk("replica_count"); ok {
+		d.Set("replica_count", v)
+	}
+	if v, ok := d.GetOk("link_mode"); ok {
+		d.Set("link_mode", v)
+	}
+	if v, ok := d.GetOk("rw_split"); ok {
+		d.Set("rw_split", v)
+	}
 	var enable_ssl, tde_status bool
 	tde_obj, err := kvstoreService.DescribeInstanceTDEStatus(d.Id())
 	if err != nil {

@@ -109,7 +109,12 @@ The following arguments are supported:
 * `password` - (Optional, Sensitive) The password used to connect to the instance. The password must be 8 to 32 characters long and contain at least three of the following character types: uppercase letters, lowercase letters, digits, and special characters (! @ # $ % ^ & * ( ) _ + - =). If not specified, the instance can be accessed only after a password is set.
 * `kms_encrypted_password` - (Optional) An KMS encrypted password used for the instance. If `password` is specified, this field will be ignored.
 * `kms_encryption_context` - (Optional) An encryption context used to decrypt `kms_encrypted_password`. This is valid only when `kms_encrypted_password` is set.
-* `engine_version` - (Optional, ForceNew) The database engine version. Default value is `5.0`.
+* `engine_version` - (Optional, ForceNew) The database engine version. Valid values: `2.8`, `4.0`, `5.0`, `6.0`, `7.0`. Default value is `5.0`.
+* `deploy_mode` - (Optional, ForceNew) The deployment mode of the instance. Valid values: `CloudNative`, `Standard`. When set to `CloudNative`, a cloud native instance is created.
+* `shard_count` - (Optional, ForceNew) The number of shards. This parameter is required for cloud native cluster instances.
+* `replica_count` - (Optional, ForceNew) The number of replicas per shard.
+* `link_mode` - (Optional, ForceNew) The link mode of the instance. Valid values: `proxy`, `direct`.
+* `rw_split` - (Optional, ForceNew) Whether to enable read-write splitting. Valid values: `open`, `close`.
 * `zone_id` - (Optional, ForceNew) The ID of the primary availability zone where the instance resides. Conflicts with `availability_zone`.
 * `secondary_zone_id` - (Optional, ForceNew) The secondary availability zone ID. If specified, a multi-zone instance is created; otherwise, a single-zone instance is created.
 * `availability_zone` - (Optional, ForceNew, Deprecated) Field 'availability_zone' is deprecated and will be removed in a future release. Please use new field `zone_id` instead. Conflicts with `zone_id`.
