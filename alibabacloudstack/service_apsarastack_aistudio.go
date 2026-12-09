@@ -218,11 +218,28 @@ func (s *AistudioService) DescribeAistudioImage(id string) (map[string]interface
 		return nil, errmsgs.GetNotFoundErrorFromString(errmsgs.GetNotFoundMessage("AistudioImage", id))
 	}
 
-	object, ok := items[0].(map[string]interface{})
-	if !ok {
-		return nil, errmsgs.Error("ListImages returned an unexpected item type for %s", id)
+	// ListImages may return multiple images; match by imageId.
+	for _, item := range items {
+		object, ok := item.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		imageIdVal, ok := object["imageId"].(string)
+		if !ok || imageIdVal != id {
+			continue
+		}
+		// DeleteCustomImage removes versions, but the image collection itself stays
+		// in ListImages with imageVersionCount=0. Treat a version-less image as
+		// deleted from Terraform's point of view.
+		if count, ok := object["imageVersionCount"]; ok {
+			if mustToInt(count) == 0 {
+				return nil, errmsgs.GetNotFoundErrorFromString(errmsgs.GetNotFoundMessage("AistudioImage", id))
+			}
+		}
+		return object, nil
 	}
-	return object, nil
+
+	return nil, errmsgs.GetNotFoundErrorFromString(errmsgs.GetNotFoundMessage("AistudioImage", id))
 }
 
 // CreateAistudioImage posts the create request body and returns the imageId
@@ -247,8 +264,12 @@ func (s *AistudioService) CreateAistudioImage(request map[string]interface{}) (s
 
 // ModifyAistudioImage sends the update body for UpdateCustomImage.
 func (s *AistudioService) ModifyAistudioImage(body map[string]interface{}) error {
+	imageId, ok := body["imageId"].(string)
+	if !ok || imageId == "" {
+		return errmsgs.Error("ModifyAistudioImage missing imageId")
+	}
 	response, err := s.client.DoTeaRequest("PUT", aistudioPopcode, aistudioApiVersion, "UpdateCustomImage",
-		"/image/updateCustomImage", nil, nil, body)
+		"/image/updateCustomImage", nil, map[string]interface{}{"imageId": imageId}, body)
 	if err != nil {
 		return err
 	}
@@ -302,7 +323,13 @@ func (s *AistudioService) DeleteAistudioImageVersion(imageId, versionId string) 
 		"imageId":        imageId,
 		"imageVersionId": versionId,
 	}
-	_, err := s.client.DoTeaRequest("DELETE", aistudioPopcode, aistudioApiVersion, "DeleteCustomImage",
+	response, err := s.client.DoTeaRequest("DELETE", aistudioPopcode, aistudioApiVersion, "DeleteCustomImage",
 		"/image/deleteCustomImage", nil, request, nil)
-	return err
+	if err != nil {
+		return err
+	}
+	if success, ok := response["success"].(bool); ok && !success {
+		return errmsgs.Error("DeleteCustomImage failed: %v", response["errorMessage"])
+	}
+	return nil
 }

@@ -494,6 +494,12 @@ func mustToInt(v interface{}) int {
 			return 0
 		}
 		return n
+	case json.Number:
+		n, err := toInt(val)
+		if err != nil {
+			return 0
+		}
+		return n
 	default:
 		return 0
 	}
