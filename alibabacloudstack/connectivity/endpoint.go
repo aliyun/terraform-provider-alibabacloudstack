@@ -101,6 +101,7 @@ const (
 	TablestoreCode       = ServiceCode("TABLESTORE")
 	EasyAICode           = ServiceCode("EASYAI")
 	ApiDevelopCode       = ServiceCode("APIDEVELOP")
+	AipaasCode           = ServiceCode("AIPAAS")
 	// Self-built gateway fake Code
 	SlSDataCode = ServiceCode("SLSDATA")
 	BssDataCode = ServiceCode("BSSDATA")
@@ -461,6 +462,10 @@ var PopEndpoints = map[ServiceCode]PopEndpoint{
 	EasyAICode: PopEndpoint{
 		"easy-ai.{{.region}}.{{.domain}}",
 		"easy-ai.{{.region}}.{{.domain}}",
+	},
+	AipaasCode: PopEndpoint{
+		"aipaas.platform.{{.domain}}",
+		"aipaas.platform.{{.region}}.{{.domain}}",
 	},
 }
 
