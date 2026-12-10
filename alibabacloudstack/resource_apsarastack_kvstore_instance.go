@@ -71,13 +71,6 @@ func resourceAlibabacloudStackKVStoreInstance() *schema.Resource {
 				ForceNew: true,
 				Optional: true,
 				Default:  KVStore5Dot0,
-				ValidateFunc: validation.StringInSlice([]string{
-					string(KVStore2Dot8),
-					string(KVStore4Dot0),
-					string(KVStore5Dot0),
-					string(KVStore6Dot0),
-					string(KVStore7Dot0),
-				}, false),
 			},
 			"deploy_mode": {
 				Type:         schema.TypeString,
