@@ -1,3 +1,31 @@
+# 3.18.37
+
+## Added
+
+1. Cloud native deployment mode for `alibabacloudstack_kvstore_instance`: five new create-time arguments (`deploy_mode` with `CloudNative`/`Standard`, `shard_count`, `replica_count`, `link_mode` with `proxy`/`direct` and `rw_split` with `open`/`close`), all ForceNew, are sent to the create API so Redis 7.0 cloud native instances can be orchestrated
+2. `alibabacloudstack_ascm_ram_role` exports the new attributes `code`, `active`, `default`, `enable`, `is_locked`, `locked`, `owner_organization_id`, `owner_organization_name`, `role_type`, `ar_id`, `ram_role` and `privileges` (which nests `privileges[].privilege_structures[].privilege_groups[]`); reading a role now calls the GetRole API first to populate them
+3. `alibabacloudstack_ascm_custom_role` exports the new attributes `code`, `active`, `default`, `enable`, `is_locked`, `locked`, `owner_organization_id`, `owner_organization_name`, `role_type`, `ar_id`, `ram_role` and `privilege_details`, also populated through the GetRole API
+4. `alibabacloudstack_ascm_custom_role` now supports changing `role_name` and `description`: the update was previously a no-op, so neither change took effect
+5. The `alibabacloudstack_ascm_ram_roles` data source (and its `alibabacloudstack_ascm_roles` alias) returns the new attributes `owner_organization_name`, `is_locked`, `locked`, `ar_id` and `privileges` for every role entry
+6. The new ASCM role attributes depend on the GetRole API: on environments where GetRole is not registered (v3.16.x, v3.18.0~3.18.3) reads fall back to ListRoles, in which case `is_locked`, `locked`, `owner_organization_name`, `ar_id` and `privileges`/`privilege_details` stay empty while the remaining attributes are still populated; the GetRole stage treats only `ascm.auth.EntityNotExist.Role` as a deleted role and falls back to ListRoles for every other error, including an unregistered action, so the state is never cleared by mistake
+
+## Fixed
+
+1. Fixed `alibabacloudstack_ascm_custom_role` creation aborting with a misleading `role alreadyExist` error: the pre-create role lookup treated every error (including the `ErrorRoleNotFound` response of a role that does not exist, and API failures) as a conflict, so the conflict is now reported only when the role really exists and other failures surface their original cause
+2. Fixed the malformed resource ID produced after renaming `alibabacloudstack_ascm_ram_role`: the update formatted the integer `role_id` with `%s`, writing `name:%!s(int=123)` into the state and breaking subsequent reads and imports; `%d` is used now
+3. Fixed `alibabacloudstack_vpc_vswitch` deletion failing immediately on `InternalError`; that error code is now retried the same way as `DependencyViolation` and `TaskConflict`
+4. Fixed dependent VPC and vSwitch destruction failing with a "resource still in use" error right after `alibabacloudstack_kvstore_instance` was deleted: the delete flow now waits an extra 30 seconds for the asynchronous backend cleanup to finish (deletion takes correspondingly longer)
+5. Fixed the perpetual `instance_class` diff of cloud native `alibabacloudstack_kvstore_instance` resources: when `deploy_mode` is `CloudNative` the configured value is preserved during Read instead of the differently formatted value returned by the service
+
+## Changes
+
+1. `alibabacloudstack_ascm_custom_role` now explicitly rejects changing `organization_visibility`, `role_range` and `privileges` on update (these changes were previously ignored while the apply still reported success); the resource has to be recreated to adjust them
+2. Role detail enrichment in the `alibabacloudstack_ascm_ram_roles` data source (and its `alibabacloudstack_ascm_roles` alias) is no longer limited to roles of type `ROLETYPE_RAMROLEAUTHORIZATION`: GetRole is now called for every role in the list, which noticeably increases the number of API calls after ListRoles; enrichment is skipped silently when GetRole is unavailable
+3. `alibabacloudstack_kvstore_instance` validates `engine_version` against `2.8`, `4.0`, `5.0`, `6.0` and `7.0` (the value was previously forwarded without validation), so unsupported values now fail at plan time
+4. The error code of provider request failures was corrected from `Reuqest Failed` to `Request Failed`; scripts matching the old spelling need to be updated
+
+---
+
 # 3.18.36
 
 ## Added

@@ -1,3 +1,31 @@
+# 3.18.37
+
+## 新增
+
+1. `alibabacloudstack_kvstore_instance` 云原生部署模式的编排能力：新增 `deploy_mode`（`CloudNative`/`Standard`）、`shard_count`（分片数）、`replica_count`（每分片副本数）、`link_mode`（`proxy`/`direct`）、`rw_split`（`open`/`close`）五个创建参数，均为 ForceNew，创建时下发对应接口参数，可据此创建 Redis 7.0 云原生实例
+2. `alibabacloudstack_ascm_ram_role` 新增导出属性 `code`、`active`、`default`、`enable`、`is_locked`、`locked`、`owner_organization_id`、`owner_organization_name`、`role_type`、`ar_id`、`ram_role`、`privileges`（含 `privileges[].privilege_structures[].privilege_groups[]` 三级结构），读取角色时优先调用 GetRole 接口回填这些属性
+3. `alibabacloudstack_ascm_custom_role` 新增导出属性 `code`、`active`、`default`、`enable`、`is_locked`、`locked`、`owner_organization_id`、`owner_organization_name`、`role_type`、`ar_id`、`ram_role`、`privilege_details`，同样优先通过 GetRole 接口回填
+4. `alibabacloudstack_ascm_custom_role` 支持修改 `role_name` 与 `description`：此前 Update 为空实现，改名与改描述提交后不生效
+5. `alibabacloudstack_ascm_ram_roles`（含别名 `alibabacloudstack_ascm_roles`）数据源的每条角色记录新增 `owner_organization_name`、`is_locked`、`locked`、`ar_id`、`privileges` 属性
+6. 上述 ascm 角色新增属性依赖 GetRole 接口：在 GetRole 尚未注册的旧环境（v3.16.x、v3.18.0~3.18.3）读取会自动回退到 ListRoles，此时 `is_locked`、`locked`、`owner_organization_name`、`ar_id`、`privileges`/`privilege_details` 保持空值，其余属性照常回填；GetRole 阶段只有在返回 `ascm.auth.EntityNotExist.Role` 时才判定角色已被删除，其他错误（含接口未注册）一律继续回退 ListRoles 读取，不会误清空 state
+
+## 修复
+
+1. 修复 `alibabacloudstack_ascm_custom_role` 创建时被误报 `role alreadyExist` 而中止的问题：此前创建前的角色存在性查询只要返回错误（包括角色不存在时的 `ErrorRoleNotFound` 响应与接口异常）就一律按"角色已存在"处理，现仅在确认角色确实已存在时才报冲突，其余错误按原始原因返回
+2. 修复 `alibabacloudstack_ascm_ram_role` 改名后资源 ID 非法的问题：Update 阶段用 `%s` 格式化整型的 `role_id`，ID 被写成 `名称:%!s(int=123)` 并导致后续读取与导入失败，现改用 `%d`
+3. 修复 `alibabacloudstack_vpc_vswitch` 删除交换机遇到 `InternalError` 时直接失败的问题：`InternalError` 现与 `DependencyViolation`、`TaskConflict` 一样纳入删除重试
+4. 修复删除 `alibabacloudstack_kvstore_instance` 后立即销毁所属 VPC/交换机时报"资源仍被占用"的问题：实例删除流程在状态消失后额外等待 30 秒以等待后端异步清理完成（删除耗时相应增加）
+5. 修复云原生 `alibabacloudstack_kvstore_instance` 的 `instance_class` 持续出现 diff 的问题：`deploy_mode` 为 `CloudNative` 时读取阶段保留配置中的规格写法，不再被服务端返回的另一种写法覆盖
+
+## 变更
+
+1. `alibabacloudstack_ascm_custom_role` 更新时显式拒绝变更 `organization_visibility`、`role_range`、`privileges`（此前这些变更被静默忽略但 apply 仍报成功），需要调整这些字段时须重建资源
+2. `alibabacloudstack_ascm_ram_roles`（含别名 `alibabacloudstack_ascm_roles`）数据源的角色详情富化不再限定 `ROLETYPE_RAMROLEAUTHORIZATION` 类型，改为对列表中的每个角色调用 GetRole，角色数量较多时 ListRoles 之后的接口调用量会明显增加；GetRole 不可用时静默跳过富化
+3. `alibabacloudstack_kvstore_instance` 的 `engine_version` 新增值校验，仅接受 `2.8`、`4.0`、`5.0`、`6.0`、`7.0`（此前不做校验、任意字符串直接下发接口），不在范围内的取值现在在 plan 阶段即报错
+4. Provider 请求失败类错误的错误码由 `Reuqest Failed` 修正为 `Request Failed`，若脚本按原拼写匹配错误码需同步调整
+
+---
+
 # 3.18.36
 
 ## 新增
