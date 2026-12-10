@@ -63,9 +63,16 @@ The following attributes are exported in addition to the arguments listed above:
     * `default` - Default role.
     * `active` - Role status.
     * `owner_organization_id` - ID of the owner organization where role belongs.
+    * `owner_organization_name` - Name of the owner organization. **NOTE:** This attribute requires the `GetRole` API. On environments where `GetRole` is not registered (for example v3.16.x and v3.18.0~v3.18.3) it stays empty.
     * `code` - Role code.
-    * `assume_role_policy_document` - The assume role policy document for RAM-authorized roles.
+    * `assume_role_policy_document` - The assume role policy document of the role.
     * `organization_visibility` - The organization visibility scope for the role.
+    * `is_locked` - Whether the role is locked. **NOTE:** Requires the `GetRole` API; it stays `false` where that API is not registered.
+    * `locked` - Whether the role is locked, as reported by the `GetRole` API. **NOTE:** Same `GetRole` dependency as `is_locked`.
+    * `ar_id` - The ARN ID of the role. **NOTE:** Requires the `GetRole` API; it stays empty where that API is not registered.
+    * `privileges` - The privileges granted to the role. **NOTE:** Requires the `GetRole` API; the list is empty where that API is not registered. Each element contains `code`, `name` and `privilege_structures`; every `privilege_structures` element contains `code`, `name` and `privilege_groups`, and every `privilege_groups` element contains `code`, `name` and `type`.
+
+-> **NOTE:** The attributes above that depend on `GetRole` are filled by calling `GetRole` for every role returned by `ListRoles`, so the number of API calls grows with the number of roles. When `GetRole` is unavailable the enrichment is skipped silently and the remaining attributes are still returned.
 
 ## Import
 

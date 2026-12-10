@@ -75,13 +75,13 @@ output "Custom_role" {
 
 The following arguments are supported:
 
-* `role_name` - (Required, ForceNew) The name of the custom role. The length is between 2 and 128 characters.
-* `organization_visibility` - (Required, ForceNew) The organization visibility of the custom role. Valid values: `organizationVisibility.organization`, `organizationVisibility.orgAndSubOrgs`, `organizationVisibility.global`.
-* `role_range` - (Required, ForceNew) The range of the custom role. Valid values: `roleRange.allOrganizations`, `roleRange.currentOrganization`.
-* `privileges` - (Required, ForceNew) A list of privileges assigned to the custom role. At least one privilege must be specified. Each privilege is represented as a string.
-* `description` - (Optional, ForceNew) The description of the custom role.
+* `role_name` - (Required) The name of the custom role. The length is between 2 and 128 characters. Changing it renames the existing role.
+* `organization_visibility` - (Required) The organization visibility of the custom role. Valid values: `organizationVisibility.organization`, `organizationVisibility.orgAndSubOrgs`, `organizationVisibility.global`. It cannot be changed on an existing role.
+* `role_range` - (Required) The range of the custom role. Valid values: `roleRange.allOrganizations`, `roleRange.currentOrganization`. It cannot be changed on an existing role.
+* `privileges` - (Required) A list of privileges assigned to the custom role. At least one privilege must be specified. Each privilege is represented as a string. It cannot be changed on an existing role.
+* `description` - (Optional) The description of the custom role.
 
--> **NOTE:** Since the Update operation is not supported, all arguments are effectively ForceNew. Modifying any argument will force the resource to be recreated.
+-> **NOTE:** `role_name` and `description` are updated in place through the `UpdateRoleInfo` API, and the resource ID is refreshed to the new `<role_name>:<role_id>` pair. Changing `organization_visibility`, `role_range` or `privileges` is rejected during apply (previously such a change was silently ignored while the apply still reported success); recreate the resource instead, for example with `terraform apply -replace`.
 
 ## Attributes Reference
 

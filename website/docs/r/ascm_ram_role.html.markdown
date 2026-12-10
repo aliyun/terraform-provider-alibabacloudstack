@@ -27,13 +27,17 @@ output "ramrole" {
 
 The following arguments are supported:
 
-* `role_name` - (Required) Role name. 
-* `organization_visibility` - (Required) organization visibility. Valid Values are - "organizationVisibility.organization", "organizationVisibility.orgAndSubOrgs" and "organizationVisibility.global".
+* `role_name` - (Required) Role name. Changing it renames the existing role.
+* `organization_visibility` - (Required) organization visibility. Valid Values are - "organizationVisibility.organization", "organizationVisibility.orgAndSubOrgs" and "organizationVisibility.global". It cannot be changed on an existing role.
+* `assume_role_policy_document` - (Optional) The assume role policy document, in JSON. It is required, and must be valid JSON, when `role_range` is `roleRange.rawRamRole`; expected format: `{"Version":"1","Statement":[{"Action":"sts:AssumeRole","Effect":"Allow","Principal":{"RAM":["acs:ram::<accountId>:root"]}}]}`. It is only sent on creation and cannot be changed on an existing role.
 * `description` - (Optional) Description for the ram role. Note - It should not contain any spaces.
 * `role_range` - (Required) Range of permissions for role management
   * roleRange.orgAndSubOrgs - Organization and cascading subordinate organizations
   * roleRange.allOrganizations - All Organizations
   * roleRange.userGroup - ResourceGroupSet under the Organization
+  * roleRange.rawRamRole - Raw RAM role, which requires `assume_role_policy_document`
+
+-> **NOTE:** `role_name` and `description` are updated in place through the `UpdateRoleInfo` API, and the resource ID is refreshed to the new `<role_name>:<role_id>` pair. Changing `organization_visibility` or `role_range` is rejected during apply; recreate the resource instead, for example with `terraform apply -replace`.
 
 ## Attributes Reference
 

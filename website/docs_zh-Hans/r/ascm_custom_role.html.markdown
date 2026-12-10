@@ -77,18 +77,18 @@ output "Custom_role" {
 
 支持以下参数：
 
-* `role_name` -（必填，变更时强制重建）自定义角色名称。长度介于 2 到 128 个字符之间。
-* `organization_visibility` -（必填，变更时强制重建）自定义角色的组织可见性。有效值：
+* `role_name` -（必填）自定义角色名称。长度介于 2 到 128 个字符之间。修改该值会对已有角色执行改名。
+* `organization_visibility` -（必填）自定义角色的组织可见性。存量角色不支持修改该值。有效值：
   - `organizationVisibility.organization`：仅当前组织可见。
   - `organizationVisibility.orgAndSubOrgs`：当前组织及其子组织可见。
   - `organizationVisibility.global`：全局可见。
-* `role_range` -（必填，变更时强制重建）自定义角色的作用范围。有效值：
+* `role_range` -（必填）自定义角色的作用范围。存量角色不支持修改该值。有效值：
   - `roleRange.allOrganizations`：所有组织。
   - `roleRange.currentOrganization`：当前组织。
-* `privileges` -（必填，变更时强制重建）分配给该自定义角色的权限列表。至少需要指定一个权限，每个权限以字符串形式表示。
-* `description` -（可选，变更时强制重建）自定义角色的描述信息。
+* `privileges` -（必填）分配给该自定义角色的权限列表。至少需要指定一个权限，每个权限以字符串形式表示。存量角色不支持修改该值。
+* `description` -（可选）自定义角色的描述信息。
 
--> **注意：** 由于不支持更新操作，所有参数实际上都是 变更时强制重建。修改任何参数都会强制重新创建资源。
+-> **注意：** `role_name` 与 `description` 通过 `UpdateRoleInfo` 接口原地更新，更新后资源 ID 会同步刷新为新的 `<role_name>:<role_id>`。修改 `organization_visibility`、`role_range` 或 `privileges` 会在 apply 阶段直接报错（此前这类变更被静默忽略、apply 仍报成功），需要重建资源，例如执行 `terraform apply -replace`。
 
 ## 属性说明
 
@@ -97,6 +97,18 @@ output "Custom_role" {
 * `id` - 自定义角色的唯一标识符，格式为 `<role_name>:<role_id>`。
 * `role_id` - 自定义角色的内部 ID。
 * `role_name` - 自定义角色的名称。
+* `code` - 自定义角色的代码。
+* `active` - 自定义角色是否处于启用状态。
+* `default` - 自定义角色是否为默认角色。
+* `enable` - 自定义角色是否被启用。
+* `is_locked` - 自定义角色是否被锁定。**注意：** 该字段依赖目标环境注册了 `GetRole` 接口。在 `GetRole` 不可用的旧环境（如 v3.16.x / v3.18.0~v3.18.3）上该字段始终为 `false`。
+* `locked` - 自定义角色是否被锁定。**注意：** 该字段依赖 `GetRole` 接口，在 `GetRole` 不可用的旧环境上始终为 `false`。
+* `owner_organization_id` - 所属组织的 ID。
+* `owner_organization_name` - 所属组织的名称。**注意：** 该字段依赖目标环境注册了 `GetRole` 接口，在旧环境上为空。
+* `role_type` - 自定义角色的类型。
+* `ar_id` - 自定义角色的 ARN ID。**注意：** 该字段依赖目标环境注册了 `GetRole` 接口，在旧环境上为空。
+* `ram_role` - 是否为 RAM 角色。
+* `privilege_details` - 自定义角色被授予的权限明细。**注意：** 权限明细依赖 `GetRole` 接口，在旧环境上为空列表。
 
 ## 存量资源纳管
 

@@ -63,9 +63,16 @@ output "roles" {
     * `default` - 是否为默认角色（布尔值）。
     * `active` - 角色的状态，表示是否处于活动状态（布尔值）。
     * `owner_organization_id` - 角色所属的组织所有者的ID。
+    * `owner_organization_name` - 角色所属组织的名称。**注意：** 该属性依赖 `GetRole` 接口。在 `GetRole` 未注册的环境（如 v3.16.x、v3.18.0~v3.18.3）上始终为空。
     * `code` - 角色代码，通常用于标识角色的唯一性。
-    * `assume_role_policy_document` - RAM 授权角色的信任策略文档。
+    * `assume_role_policy_document` - 角色的信任策略文档。
     * `organization_visibility` - 角色的组织可见性范围。
+    * `is_locked` - 角色是否被锁定。**注意：** 依赖 `GetRole` 接口，该接口未注册时始终为 `false`。
+    * `locked` - `GetRole` 接口返回的角色锁定状态。**注意：** 与 `is_locked` 一样依赖 `GetRole` 接口。
+    * `ar_id` - 角色的 ARN ID。**注意：** 依赖 `GetRole` 接口，该接口未注册时始终为空。
+    * `privileges` - 角色被授予的权限列表。**注意：** 依赖 `GetRole` 接口，该接口未注册时为空列表。每个元素包含 `code`、`name` 与 `privilege_structures`；`privilege_structures` 的每个元素包含 `code`、`name` 与 `privilege_groups`；`privilege_groups` 的每个元素包含 `code`、`name` 与 `type`。
+
+-> **注意：** 上述依赖 `GetRole` 的属性是在 `ListRoles` 返回结果的基础上逐个角色调用 `GetRole` 得到的，因此接口调用量随角色数量增长；`GetRole` 不可用时静默跳过富化，其余属性照常返回。
 
 ## 存量资源纳管
 
