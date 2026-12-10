@@ -724,7 +724,7 @@ func buildClientToken(action string) string {
 	if len(action) > 28 {
 		action = action[:12] + "***" + action[len(action)-12:]
 	}
-	
+
 	token := strings.TrimSpace(fmt.Sprintf("TF-%s-%s", action, strings.Trim(uuid.Must(uuid.NewV7()).String(), "-")))
 	if len(token) > 64 {
 		token = token[0:64]

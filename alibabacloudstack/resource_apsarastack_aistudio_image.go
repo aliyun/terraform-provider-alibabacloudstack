@@ -55,7 +55,19 @@ func resourceAlibabacloudStackAistudioImage() *schema.Resource {
 		"image_name": {
 			Type:     schema.TypeString,
 			Required: true,
+			// UpdateCustomImage does not support modifying imageName; the backend
+			// ignores the parameter. ForceNew ensures Terraform recreates the
+			// resource when the name changes.
+			ForceNew: true,
 		},
+		// image_version is the version number the user wants Terraform to manage.
+		// During Read it acts as a "selector": Terraform tries to find a version
+		// in ListImageVersions whose imageVersion equals this value. If the
+		// configured version no longer exists (e.g. deleted or superseded), Read
+		// falls back to the latest version (determined by gmtCreated) so the
+		// state stays in sync with the backend rather than producing a perpetual
+		// diff. During Create it is passed to CreateCustomImage as the first
+		// version of the new image collection.
 		"image_version": {
 			Type:     schema.TypeString,
 			Required: true,
@@ -64,7 +76,15 @@ func resourceAlibabacloudStackAistudioImage() *schema.Resource {
 			Type:         schema.TypeString,
 			Optional:     true,
 			ValidateFunc: validation.StringLenBetween(0, 256),
+			// UpdateCustomImage does not support modifying imageDesc; the backend
+			// ignores the parameter. ForceNew ensures Terraform recreates the
+			// resource when the description changes.
+			ForceNew: true,
 		},
+		// image_namespace is required when the image source is an ACR image
+		// (image_namespace + image_repo + image_repo_tag). In that case it must
+		// be an existing namespace in ACR or ACR-EE; the backend validates it.
+		// Not required for third-party images via image_address.
 		"image_namespace": {
 			Type:     schema.TypeString,
 			Optional: true,
@@ -93,6 +113,10 @@ func resourceAlibabacloudStackAistudioImage() *schema.Resource {
 			Type:     schema.TypeString,
 			Optional: true,
 		},
+		// target_version is used only during Update. When set, UpdateCustomImage
+		// creates a new version with this version number while keeping the old
+		// version intact. The backend treats it as a version upgrade operation.
+		// After a successful update the new version becomes the latest_version.
 		"target_version": {
 			Type:     schema.TypeString,
 			Optional: true,
@@ -102,6 +126,10 @@ func resourceAlibabacloudStackAistudioImage() *schema.Resource {
 		"frame_work": {
 			Type:     schema.TypeInt,
 			Optional: true,
+			// UpdateCustomImage does not declare frameWork in its POP parameter
+			// list, so the backend cannot modify it after creation. ForceNew
+			// ensures Terraform recreates the resource when the framework changes.
+			ForceNew: true,
 		},
 		"cluster_type": {
 			Type:     schema.TypeInt,
@@ -135,10 +163,16 @@ func resourceAlibabacloudStackAistudioImage() *schema.Resource {
 			Type:     schema.TypeString,
 			Computed: true,
 		},
+		// image_version_id is the backend-generated ID of the version currently
+		// matched by Read. If image_version exists in the backend list, it is the
+		// ID of that version; otherwise it is the ID of the latest version that
+		// Read fell back to.
 		"image_version_id": {
 			Type:     schema.TypeString,
 			Computed: true,
 		},
+		// image_version_count is the total number of versions belonging to this
+		// image collection, returned by ListImages.
 		"image_version_count": {
 			Type:     schema.TypeInt,
 			Computed: true,
@@ -160,6 +194,15 @@ func resourceAlibabacloudStackAistudioImage() *schema.Resource {
 			Computed: true,
 		},
 		"image_status": {
+			Type:     schema.TypeString,
+			Computed: true,
+		},
+		// latest_version is the version number of the most recently created
+		// version in this image collection, determined by comparing gmtCreated
+		// across all items returned by ListImageVersions. It is purely
+		// informational and helps users see when a target_version upgrade has
+		// produced a new version.
+		"latest_version": {
 			Type:     schema.TypeString,
 			Computed: true,
 		},
@@ -312,6 +355,14 @@ func resourceAlibabacloudStackAistudioImageRead(d *schema.ResourceData, meta int
 		return nil
 	}
 
+	// Version resolution strategy:
+	// 1. Try to match the user-configured image_version against the list.
+	// 2. If the configured version no longer exists (e.g. deleted by a console
+	//    operation or superseded by a target_version upgrade), fall back to the
+	//    latest version determined by gmtCreated. This keeps Terraform state
+	//    in sync with the backend and avoids a perpetual diff.
+	// 3. The latest_version computed field is always set to the newest version
+	//    regardless of which version was matched for the other fields.
 	var version map[string]interface{}
 	configuredVersion := d.Get("image_version").(string)
 	if configuredVersion != "" {
@@ -322,21 +373,15 @@ func resourceAlibabacloudStackAistudioImageRead(d *schema.ResourceData, meta int
 			}
 		}
 	}
-	// If the configured version no longer exists (e.g. after a target_version
-	// upgrade), fall back to the version matching target_version.
+	latestVersion := findLatestAistudioImageVersion(versions)
 	if version == nil {
-		targetVersion := d.Get("target_version").(string)
-		if targetVersion != "" {
-			for _, v := range versions {
-				if vv, ok := v["imageVersion"].(string); ok && vv == targetVersion {
-					version = v
-					break
-				}
-			}
-		}
+		version = latestVersion
 	}
-	if version == nil && len(versions) == 1 {
-		version = versions[0]
+
+	if latestVersion != nil {
+		if lv, ok := latestVersion["imageVersion"].(string); ok && lv != "" {
+			d.Set("latest_version", lv)
+		}
 	}
 
 	if version != nil {
@@ -379,9 +424,15 @@ func resourceAlibabacloudStackAistudioImageUpdate(d *schema.ResourceData, meta i
 	client := meta.(*connectivity.AlibabacloudStackClient)
 	aistudioService := AistudioService{client}
 
-	// UpdateCustomImage requires imageVersion to be the *current* version.
-	// Fetch it from the backend so we don't rely on the configured value
-	// which may have changed after a previous target_version upgrade.
+	// Update strategy:
+	// UpdateCustomImage operates on a specific existing version. We must
+	// resolve the version the user actually wants to update:
+	// 1. Try to match the user-configured image_version against the backend list.
+	// 2. If the configured version no longer exists, fall back to the latest
+	//    version (determined by gmtCreated). This ensures Update operates on a
+	//    valid version even after a target_version upgrade or console deletion.
+	// When target_version is supplied the backend creates a new version while
+	// keeping the old one, effectively a version upgrade.
 	versions, err := aistudioService.ListAistudioImageVersions(d.Id())
 	if err != nil {
 		return errmsgs.WrapError(err)
@@ -389,26 +440,36 @@ func resourceAlibabacloudStackAistudioImageUpdate(d *schema.ResourceData, meta i
 	if len(versions) == 0 {
 		return errmsgs.Error("AistudioImage %s has no versions to update", d.Id())
 	}
-	currentVersion, ok := versions[0]["imageVersion"].(string)
-	if !ok || currentVersion == "" {
-		return errmsgs.Error("AistudioImage %s has no current version", d.Id())
+
+	configuredVersion := d.Get("image_version").(string)
+	var updateVersion map[string]interface{}
+	if configuredVersion != "" {
+		for _, v := range versions {
+			if vv, ok := v["imageVersion"].(string); ok && vv == configuredVersion {
+				updateVersion = v
+				break
+			}
+		}
 	}
+	if updateVersion == nil {
+		updateVersion = findLatestAistudioImageVersion(versions)
+	}
+	currentVersion, ok := updateVersion["imageVersion"].(string)
+	if !ok || currentVersion == "" {
+		return errmsgs.Error("AistudioImage %s has no valid version to update", d.Id())
+	}
+	versionId, _ := updateVersion["imageVersionId"].(string)
 
 	body := map[string]interface{}{
-		"imageId":      d.Id(),
-		"imageVersion": currentVersion,
+		"imageId":        d.Id(),
+		"imageVersion":   currentVersion,
+		"imageVersionId": versionId,
 	}
-	if d.HasChange("image_name") {
-		body["imageName"] = d.Get("image_name").(string)
-	}
-	if d.HasChange("image_desc") {
-		body["imageDesc"] = d.Get("image_desc").(string)
-	}
+	// target_version triggers a version upgrade: the backend creates a new
+	// version with this version number. After the call succeeds the new
+	// version becomes the latest_version.
 	if d.HasChange("target_version") {
 		body["targetVersion"] = d.Get("target_version").(string)
-	}
-	if d.HasChange("frame_work") {
-		body["frameWork"] = d.Get("frame_work").(int)
 	}
 	if d.HasChange("use_case_list") {
 		v, ok := d.GetOk("use_case_list")
@@ -459,4 +520,25 @@ func resourceAlibabacloudStackAistudioImageDelete(d *schema.ResourceData, meta i
 	}
 
 	return nil
+}
+
+// findLatestAistudioImageVersion returns the version with the most recent
+// gmtCreated value. If gmtCreated is absent it falls back to the last element.
+func findLatestAistudioImageVersion(versions []map[string]interface{}) map[string]interface{} {
+	if len(versions) == 0 {
+		return nil
+	}
+	latest := versions[0]
+	latestTime := ""
+	if t, ok := latest["gmtCreated"].(string); ok {
+		latestTime = t
+	}
+	for _, v := range versions[1:] {
+		t, ok := v["gmtCreated"].(string)
+		if ok && t > latestTime {
+			latest = v
+			latestTime = t
+		}
+	}
+	return latest
 }
