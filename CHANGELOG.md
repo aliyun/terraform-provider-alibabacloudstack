@@ -21,8 +21,7 @@
 
 1. `alibabacloudstack_ascm_custom_role` now explicitly rejects changing `organization_visibility`, `role_range` and `privileges` on update (these changes were previously ignored while the apply still reported success); the resource has to be recreated to adjust them
 2. Role detail enrichment in the `alibabacloudstack_ascm_ram_roles` data source (and its `alibabacloudstack_ascm_roles` alias) is no longer limited to roles of type `ROLETYPE_RAMROLEAUTHORIZATION`: GetRole is now called for every role in the list, which noticeably increases the number of API calls after ListRoles; enrichment is skipped silently when GetRole is unavailable
-3. `alibabacloudstack_kvstore_instance` validates `engine_version` against `2.8`, `4.0`, `5.0`, `6.0` and `7.0` (the value was previously forwarded without validation), so unsupported values now fail at plan time
-4. The error code of provider request failures was corrected from `Reuqest Failed` to `Request Failed`; scripts matching the old spelling need to be updated
+3. The error code of provider request failures was corrected from `Reuqest Failed` to `Request Failed`; scripts matching the old spelling need to be updated
 
 ---
 

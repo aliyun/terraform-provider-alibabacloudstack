@@ -21,8 +21,7 @@
 
 1. `alibabacloudstack_ascm_custom_role` 更新时显式拒绝变更 `organization_visibility`、`role_range`、`privileges`（此前这些变更被静默忽略但 apply 仍报成功），需要调整这些字段时须重建资源
 2. `alibabacloudstack_ascm_ram_roles`（含别名 `alibabacloudstack_ascm_roles`）数据源的角色详情富化不再限定 `ROLETYPE_RAMROLEAUTHORIZATION` 类型，改为对列表中的每个角色调用 GetRole，角色数量较多时 ListRoles 之后的接口调用量会明显增加；GetRole 不可用时静默跳过富化
-3. `alibabacloudstack_kvstore_instance` 的 `engine_version` 新增值校验，仅接受 `2.8`、`4.0`、`5.0`、`6.0`、`7.0`（此前不做校验、任意字符串直接下发接口），不在范围内的取值现在在 plan 阶段即报错
-4. Provider 请求失败类错误的错误码由 `Reuqest Failed` 修正为 `Request Failed`，若脚本按原拼写匹配错误码需同步调整
+3. Provider 请求失败类错误的错误码由 `Reuqest Failed` 修正为 `Request Failed`，若脚本按原拼写匹配错误码需同步调整
 
 ---
 

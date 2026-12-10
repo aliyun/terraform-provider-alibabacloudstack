@@ -110,7 +110,7 @@ resource "alibabacloudstack_kvstore_instance" "default" {
 * `password` - (可选，敏感字段) 用于连接实例的密码。密码必须为8到32个字符长，并至少包含以下三种字符类型：大写字母、小写字母、数字和特殊字符(! @ # $ % ^ & * ( ) _ + - =)。如果未指定，则只有在设置密码后才能访问实例。
 * `kms_encrypted_password` - (可选) KMS加密的实例密码。如果指定了`password`，此字段将被忽略。
 * `kms_encryption_context` - (可选) 用于解密`kms_encrypted_password`的加密上下文。仅当设置了`kms_encrypted_password`时有效。
-* `engine_version` - (可选，变更时重建) 数据库引擎版本。有效值：`2.8`、`4.0`、`5.0`、`6.0`、`7.0`。默认值为`5.0`。
+* `engine_version` - (可选，变更时重建) 数据库引擎版本。常用取值为 `2.8`、`4.0`、`5.0`、`6.0`、`7.0`。provider 不限制该取值，实际支持范围由服务端校验，因此后续新发布的引擎版本无需升级 provider 即可使用。默认值为`5.0`。
 * `deploy_mode` - (可选，变更时重建) 实例的部署模式。有效值：`CloudNative`（云原生）、`Standard`（标准）。设置为`CloudNative`时创建云原生实例。
 * `shard_count` - (可选，变更时重建) 分片数量。云原生集群实例需要指定此参数。
 * `replica_count` - (可选，变更时重建) 每个分片的副本数量。
