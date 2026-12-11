@@ -22,7 +22,7 @@ func TestAccAlibabacloudStackAistudioImage_basic(t *testing.T) {
 	testAccCheck := rac.resourceAttrMapUpdateSet()
 	testAccConfig := resourceTestAccConfigFunc(resourceId, name, aistudioImageBasicdependence)
 
-	resource.Test(t, resource.TestCase{
+	ResourceTest(t, resource.TestCase{
 		PreCheck: func() {
 			testAccPreCheck(t, resourceId)
 		},
@@ -90,7 +90,7 @@ func TestAccAlibabacloudStackAistudioImage_Update(t *testing.T) {
 	testAccCheck := rac.resourceAttrMapUpdateSet()
 	testAccConfig := resourceTestAccConfigFunc(resourceId, name, aistudioImageBasicdependence)
 
-	resource.Test(t, resource.TestCase{
+	ResourceTest(t, resource.TestCase{
 		PreCheck: func() {
 			testAccPreCheck(t, resourceId)
 		},
@@ -164,7 +164,7 @@ func TestAccAlibabacloudStackAistudioImage_acr(t *testing.T) {
 	testAccCheck := rac.resourceAttrMapUpdateSet()
 	testAccConfig := resourceTestAccConfigFunc(resourceId, name, aistudioImageBasicdependence)
 
-	resource.Test(t, resource.TestCase{
+	ResourceTest(t, resource.TestCase{
 		PreCheck: func() {
 			testAccPreCheck(t, resourceId)
 		},
@@ -215,10 +215,10 @@ func TestAccAlibabacloudStackAistudioImage_acr(t *testing.T) {
 	})
 }
 
-// TestAccAlibabacloudStackAistudioImage_versionReplace validates that
-// target_version upgrades replace the old version rather than append.
-// image_version_count should remain 1 across all steps.
-func TestAccAlibabacloudStackAistudioImage_versionReplace(t *testing.T) {
+// TestAccAlibabacloudStackAistudioImage_versionAppend validates that
+// changing image_version to a new value appends a new version rather than
+// replacing the old one. image_version_count should increase across steps.
+func TestAccAlibabacloudStackAistudioImage_versionAppend(t *testing.T) {
 	rand := getAccTestRandInt(10000, 99999)
 	name := fmt.Sprintf("tf-testacc-aistudio-image-replace-%d", rand)
 	var v map[string]interface{}
@@ -232,7 +232,7 @@ func TestAccAlibabacloudStackAistudioImage_versionReplace(t *testing.T) {
 	testAccCheck := rac.resourceAttrMapUpdateSet()
 	testAccConfig := resourceTestAccConfigFunc(resourceId, name, aistudioImageBasicdependence)
 
-	resource.Test(t, resource.TestCase{
+	ResourceTest(t, resource.TestCase{
 		PreCheck: func() {
 			testAccPreCheck(t, resourceId)
 		},
@@ -285,7 +285,7 @@ func TestAccAlibabacloudStackAistudioImage_versionReplace(t *testing.T) {
 						"target_version":      "v1.1.0",
 						"frame_work":          "1",
 						"latest_version":      "v1.1.0",
-						"image_version_count": "1",
+						"image_version_count": "2",
 					}),
 				),
 			},
@@ -309,7 +309,7 @@ func TestAccAlibabacloudStackAistudioImage_versionReplace(t *testing.T) {
 						"target_version":      "v1.2.0",
 						"frame_work":          "1",
 						"latest_version":      "v1.2.0",
-						"image_version_count": "1",
+						"image_version_count": "3",
 					}),
 				),
 			},
@@ -337,7 +337,7 @@ func TestAccAlibabacloudStackAistudioImage_versionFallback(t *testing.T) {
 	testAccCheck := rac.resourceAttrMapUpdateSet()
 	testAccConfig := resourceTestAccConfigFunc(resourceId, name, aistudioImageBasicdependence)
 
-	resource.Test(t, resource.TestCase{
+	ResourceTest(t, resource.TestCase{
 		PreCheck: func() {
 			testAccPreCheck(t, resourceId)
 		},
@@ -424,6 +424,98 @@ variable "name" {
 	default = "%s"
 }
 `, name)
+}
+
+// TestAccAlibabacloudStackAistudioImage_multiVersion validates that changing
+// image_version to a new value appends a new version rather than replacing
+// the old one. After three steps the image should have three versions.
+func TestAccAlibabacloudStackAistudioImage_multiVersion(t *testing.T) {
+	rand := getAccTestRandInt(10000, 99999)
+	name := fmt.Sprintf("tf-testacc-aistudio-image-multi-%d", rand)
+	var v map[string]interface{}
+	resourceId := "alibabacloudstack_aistudio_image.default"
+	ra := resourceAttrInit(resourceId, aistudioImageBasicMap)
+	serviceFunc := func() interface{} {
+		return &AistudioService{testAccProvider.Meta().(*connectivity.AlibabacloudStackClient)}
+	}
+	rc := resourceCheckInitWithDescribeMethod(resourceId, &v, serviceFunc, "DescribeAistudioImage")
+	rac := resourceAttrCheckInit(rc, ra)
+	testAccCheck := rac.resourceAttrMapUpdateSet()
+	testAccConfig := resourceTestAccConfigFunc(resourceId, name, aistudioImageBasicdependence)
+
+	ResourceTest(t, resource.TestCase{
+		PreCheck: func() {
+			testAccPreCheck(t, resourceId)
+		},
+		IDRefreshName: resourceId,
+		Providers:     testAccProviders,
+		CheckDestroy:  rac.checkResourceDestroy(),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"image_name":      name,
+					"image_version":   "v1.0.0",
+					"image_desc":      "version 1.0.0",
+					"image_namespace": "test-ns",
+					"image_repo":      "test-repo",
+					"image_repo_tag":  "latest",
+					"image_address":   "registry.cn-neimeng-236e-d01.env236.cloud.arm.com/test-ns/test-repo:latest",
+					"frame_work":      1,
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"image_name":          name,
+						"image_version":       "v1.0.0",
+						"image_desc":          "version 1.0.0",
+						"image_version_count": "1",
+						"latest_version":      "v1.0.0",
+					}),
+				),
+			},
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"image_name":      name,
+					"image_version":   "v1.1.0",
+					"image_desc":      "version 1.0.0",
+					"image_namespace": "test-ns",
+					"image_repo":      "test-repo",
+					"image_repo_tag":  "latest",
+					"image_address":   "registry.cn-neimeng-236e-d01.env236.cloud.arm.com/test-ns/test-repo:latest",
+					"frame_work":      1,
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"image_name":          name,
+						"image_version":       "v1.1.0",
+						"image_desc":          "version 1.0.0",
+						"image_version_count": "2",
+						"latest_version":      "v1.1.0",
+					}),
+				),
+			},
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"image_name":      name,
+					"image_version":   "v1.2.0",
+					"image_desc":      "version 1.0.0",
+					"image_namespace": "test-ns",
+					"image_repo":      "test-repo",
+					"image_repo_tag":  "latest",
+					"image_address":   "registry.cn-neimeng-236e-d01.env236.cloud.arm.com/test-ns/test-repo:latest",
+					"frame_work":      1,
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"image_name":          name,
+						"image_version":       "v1.2.0",
+						"image_desc":          "version 1.0.0",
+						"image_version_count": "3",
+						"latest_version":      "v1.2.0",
+					}),
+				),
+			},
+		},
+	})
 }
 
 // NOTE: When the image source is an ACR image (image_namespace + image_repo +
