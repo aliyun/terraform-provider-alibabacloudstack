@@ -22,7 +22,7 @@ func TestAccAlibabacloudStackAistudioDataset_basic(t *testing.T) {
 	testAccCheck := rac.resourceAttrMapUpdateSet()
 	testAccConfig := resourceTestAccConfigFunc(resourceId, name, aistudioDatasetBasicDependence)
 
-	resource.Test(t, resource.TestCase{
+	ResourceTest(t, resource.TestCase{
 		PreCheck: func() {
 			testAccPreCheck(t, resourceId)
 		},
@@ -33,28 +33,29 @@ func TestAccAlibabacloudStackAistudioDataset_basic(t *testing.T) {
 				Config: testAccConfig(map[string]interface{}{
 					"dataset_name":        name,
 					"dataset_description": "test dataset created by terraform",
-					"region_id":           defaultRegionToTest,
 					"data_source":         0,
 					"data_type":           1,
 					"dataset_type":        0,
-					"share_type":          2,
+					"data_path":           "oss://my-bucket/datasets/tf-test/",
+					"source_type":         1,
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
 						"dataset_name":        name,
 						"dataset_description": "test dataset created by terraform",
-						"region_id":           defaultRegionToTest,
 						"data_source":         "0",
 						"data_type":           "1",
 						"dataset_type":        "0",
-						"share_type":          "2",
+						"data_path":           "oss://my-bucket/datasets/tf-test/",
+						"source_type":         "1",
 					}),
 				),
 			},
 			{
-				ResourceName:      resourceId,
-				ImportState:       true,
-				ImportStateVerify: true,
+				ResourceName:            resourceId,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"data_path", "data_type", "dataset_type", "source_type", "is_directory", "data_process_options", "source_info", "version_description", "dataset_version"},
 			},
 		},
 	})
@@ -74,7 +75,7 @@ func TestAccAlibabacloudStackAistudioDataset_Update(t *testing.T) {
 	testAccCheck := rac.resourceAttrMapUpdateSet()
 	testAccConfig := resourceTestAccConfigFunc(resourceId, name, aistudioDatasetBasicDependence)
 
-	resource.Test(t, resource.TestCase{
+	ResourceTest(t, resource.TestCase{
 		PreCheck: func() {
 			testAccPreCheck(t, resourceId)
 		},
@@ -85,21 +86,21 @@ func TestAccAlibabacloudStackAistudioDataset_Update(t *testing.T) {
 				Config: testAccConfig(map[string]interface{}{
 					"dataset_name":        name,
 					"dataset_description": "test dataset created by terraform",
-					"region_id":           defaultRegionToTest,
 					"data_source":         0,
 					"data_type":           1,
 					"dataset_type":        0,
-					"share_type":          2,
+					"data_path":           "oss://my-bucket/datasets/tf-test/",
+					"source_type":         1,
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
 						"dataset_name":        name,
 						"dataset_description": "test dataset created by terraform",
-						"region_id":           defaultRegionToTest,
 						"data_source":         "0",
 						"data_type":           "1",
 						"dataset_type":        "0",
-						"share_type":          "2",
+						"data_path":           "oss://my-bucket/datasets/tf-test/",
+						"source_type":         "1",
 					}),
 				),
 			},
@@ -107,21 +108,21 @@ func TestAccAlibabacloudStackAistudioDataset_Update(t *testing.T) {
 				Config: testAccConfig(map[string]interface{}{
 					"dataset_name":        name + "-updated",
 					"dataset_description": "updated description",
-					"region_id":           defaultRegionToTest,
 					"data_source":         0,
 					"data_type":           1,
 					"dataset_type":        0,
-					"share_type":          1,
+					"data_path":           "oss://my-bucket/datasets/tf-test/",
+					"source_type":         1,
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
 						"dataset_name":        name + "-updated",
 						"dataset_description": "updated description",
-						"region_id":           defaultRegionToTest,
 						"data_source":         "0",
 						"data_type":           "1",
 						"dataset_type":        "0",
-						"share_type":          "1",
+						"data_path":           "oss://my-bucket/datasets/tf-test/",
+						"source_type":         "1",
 					}),
 				),
 			},
@@ -131,6 +132,7 @@ func TestAccAlibabacloudStackAistudioDataset_Update(t *testing.T) {
 
 var aistudioDatasetBasicMap = map[string]string{
 	"dataset_id":         CHECKSET,
+	"region_id":          CHECKSET,
 	"latest_version":     CHECKSET,
 	"version_count":      CHECKSET,
 	"dataset_gmt_create": CHECKSET,

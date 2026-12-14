@@ -71,18 +71,6 @@ func dataSourceAlibabacloudStackAistudioDatasets() *schema.Resource {
 							Type:     schema.TypeInt,
 							Computed: true,
 						},
-						"data_type": {
-							Type:     schema.TypeInt,
-							Computed: true,
-						},
-						"dataset_type": {
-							Type:     schema.TypeInt,
-							Computed: true,
-						},
-						"share_type": {
-							Type:     schema.TypeInt,
-							Computed: true,
-						},
 						"latest_version": {
 							Type:     schema.TypeString,
 							Computed: true,
@@ -101,14 +89,6 @@ func dataSourceAlibabacloudStackAistudioDatasets() *schema.Resource {
 						},
 						"aliyun_uid": {
 							Type:     schema.TypeString,
-							Computed: true,
-						},
-						"data_process_task_type": {
-							Type:     schema.TypeInt,
-							Computed: true,
-						},
-						"data_sub_process_task_type": {
-							Type:     schema.TypeInt,
 							Computed: true,
 						},
 					},
@@ -215,21 +195,16 @@ func dataSourceAlibabacloudStackAistudioDatasetsRead(d *schema.ResourceData, met
 		ids = append(ids, id)
 
 		mapping := map[string]interface{}{
-			"dataset_id":                 id,
-			"dataset_name":               object["datasetName"],
-			"dataset_description":        object["datasetDescription"],
-			"region_id":                  object["regionId"],
-			"data_source":                object["dataSource"],
-			"data_type":                  object["dataType"],
-			"dataset_type":               object["datasetType"],
-			"share_type":                 object["shared"],
-			"latest_version":             object["latestVersion"],
-			"version_count":              object["versionCount"],
-			"dataset_gmt_create":         object["datasetGmtCreate"],
-			"gmt_modified":               object["gmtModified"],
-			"aliyun_uid":                 object["aliyunUid"],
-			"data_process_task_type":     object["dataProcessTaskType"],
-			"data_sub_process_task_type": object["dataSubProcessTaskType"],
+			"dataset_id":          id,
+			"dataset_name":        object["datasetName"],
+			"dataset_description": object["datasetDescription"],
+			"region_id":           object["regionId"],
+			"data_source":         object["dataSource"],
+			"latest_version":      object["latestVersion"],
+			"version_count":       object["versionCount"],
+			"dataset_gmt_create":  object["datasetGmtCreate"],
+			"gmt_modified":        object["gmtModified"],
+			"aliyun_uid":          object["aliyunUid"],
 		}
 
 		s = append(s, mapping)

@@ -424,12 +424,17 @@ func (s *AistudioService) ListAistudioDatasets(query map[string]interface{}) (ma
 // DescribeAistudioDataset reads one dataset through GetDataset.
 func (s *AistudioService) DescribeAistudioDataset(id string) (map[string]interface{}, error) {
 	response, err := s.client.DoTeaRequest("GET", aistudioPopcode, aistudioApiVersion, "GetDataset",
-		"/dataset/get/"+id, nil, nil, nil)
+		"/dataset/getDataset/"+id, nil, nil, nil)
 	if err != nil {
 		if errmsgs.NotFoundError(err) || errmsgs.IsThrottling(err) {
 			return nil, errmsgs.GetNotFoundErrorFromString(errmsgs.GetNotFoundMessage("AistudioDataset", id))
 		}
 		if strings.Contains(err.Error(), "You are not authorized to do this action") {
+			return nil, errmsgs.GetNotFoundErrorFromString(errmsgs.GetNotFoundMessage("AistudioDataset", id))
+		}
+		// The backend returns aipaas.dataset.dataset.NotExist when the dataset has been deleted.
+		if strings.Contains(err.Error(), "aipaas.dataset.dataset.NotExist") ||
+			strings.Contains(err.Error(), "The dataset does not exist") {
 			return nil, errmsgs.GetNotFoundErrorFromString(errmsgs.GetNotFoundMessage("AistudioDataset", id))
 		}
 		return nil, err
@@ -443,13 +448,16 @@ func (s *AistudioService) DescribeAistudioDataset(id string) (map[string]interfa
 }
 
 // CreateAistudioDataset posts the create request body and returns the datasetId.
+// CreateDataset uses API version 2025-01-15 on the 236E environment.
 func (s *AistudioService) CreateAistudioDataset(request map[string]interface{}) (string, error) {
-	response, err := s.client.DoTeaRequest("POST", aistudioPopcode, aistudioApiVersion, "CreateDataset",
-		"/dataset/create", nil, nil, request)
+	response, err := s.client.DoTeaRequest("POST", aistudioPopcode, "2025-01-15", "CreateDataset",
+		"/dataset/createDataset", nil, nil, request)
 	if err != nil {
 		return "", err
 	}
 
+	// Actual response wraps datasetId inside a data object:
+	// {"data": {"datasetId": "...", "datasetVersion": "v1"}, "success": true}
 	data, ok := response["data"].(map[string]interface{})
 	if !ok {
 		return "", errmsgs.Error("CreateDataset did not return data object, response: %v", response)
@@ -464,7 +472,7 @@ func (s *AistudioService) CreateAistudioDataset(request map[string]interface{}) 
 // ModifyAistudioDataset sends the update body for UpdateDataset.
 func (s *AistudioService) ModifyAistudioDataset(id string, body map[string]interface{}) error {
 	response, err := s.client.DoTeaRequest("POST", aistudioPopcode, aistudioApiVersion, "UpdateDataset",
-		"/dataset/update/"+id, nil, nil, body)
+		"/dataset/updateDataset/"+id, nil, nil, body)
 	if err != nil {
 		return err
 	}
@@ -477,6 +485,6 @@ func (s *AistudioService) ModifyAistudioDataset(id string, body map[string]inter
 // DeleteAistudioDataset removes the dataset.
 func (s *AistudioService) DeleteAistudioDataset(id string) error {
 	_, err := s.client.DoTeaRequest("DELETE", aistudioPopcode, aistudioApiVersion, "DeleteDataset",
-		"/dataset/delete/"+id, nil, nil, nil)
+		"/dataset/deleteDataset/"+id, nil, nil, nil)
 	return err
 }

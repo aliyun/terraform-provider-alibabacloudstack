@@ -28,43 +28,30 @@ func resourceAlibabacloudStackAistudioDataset() *schema.Resource {
 				Optional:     true,
 				ValidateFunc: validation.StringLenBetween(2, 256),
 			},
-			"region_id": {
-				Type:     schema.TypeString,
-				Required: true,
-				ForceNew: true,
-			},
-			"data_source": {
-				Type:         schema.TypeInt,
-				Required:     true,
-				ForceNew:     true,
-				ValidateFunc: validation.IntBetween(0, 2),
-				Description:  "Storage type: 0=OSS, 1=CPFS, 2=APFS",
-			},
-			"data_type": {
-				Type:         schema.TypeInt,
-				Required:     true,
-				ForceNew:     true,
-				ValidateFunc: validation.IntBetween(0, 4),
-				Description:  "Data format: 0=Image, 1=Text, 2=Video, 3=Audio, 4=Custom",
-			},
 			"dataset_type": {
 				Type:         schema.TypeInt,
 				Optional:     true,
 				Default:      0,
-				ForceNew:     true,
 				ValidateFunc: validation.IntBetween(0, 1),
 				Description:  "Dataset type: 0=Training, 1=Evaluation",
 			},
-			"share_type": {
+			"data_type": {
 				Type:         schema.TypeInt,
 				Optional:     true,
-				Default:      2,
-				ValidateFunc: validation.IntBetween(0, 2),
-				Description:  "Share scope: 0=ResourceGroup, 1=Organization, 2=OrganizationAndSub",
+				ForceNew:     true,
+				ValidateFunc: validation.IntBetween(0, 4),
+				Description:  "Data format: 0=Image, 1=Text, 2=Video, 3=Audio, 4=Custom",
 			},
-			"data_sub_process_task_type": {
-				Type:     schema.TypeInt,
-				Optional: true,
+			"data_source": {
+				Type:         schema.TypeInt,
+				Optional:     true,
+				ForceNew:     true,
+				ValidateFunc: validation.IntBetween(0, 2),
+				Description:  "Storage type: 0=OSS, 1=CPFS, 2=APFS",
+			},
+			"data_path": {
+				Type:     schema.TypeString,
+				Required: true,
 				ForceNew: true,
 			},
 			"is_directory": {
@@ -77,44 +64,31 @@ func resourceAlibabacloudStackAistudioDataset() *schema.Resource {
 				Optional: true,
 				ForceNew: true,
 			},
-			"filebrowser": {
+			"data_process_options": {
 				Type:     schema.TypeString,
 				Optional: true,
 				ForceNew: true,
 			},
-			"sfm_data_path": {
-				Type:     schema.TypeString,
-				Optional: true,
-				ForceNew: true,
-			},
-			"init_result_path": {
-				Type:     schema.TypeString,
-				Optional: true,
-				ForceNew: true,
-			},
-			"filebrowser_data": {
-				Type:     schema.TypeString,
-				Optional: true,
-				ForceNew: true,
-			},
-			"file_url": {
-				Type:     schema.TypeString,
-				Optional: true,
-				ForceNew: true,
-			},
-			"select_dataset": {
+			"source_info": {
 				Type:        schema.TypeString,
 				Optional:    true,
 				ForceNew:    true,
-				Description: "Base on existing dataset ID to create",
+				Description: "JSON string for source info configuration",
 			},
-			"dataset_version": {
+			"version_description": {
 				Type:     schema.TypeString,
 				Optional: true,
-				ForceNew: true,
-				Default:  "v1",
+			},
+			"dataset_version": {
+				Type:        schema.TypeString,
+				Optional:    true,
+				Description: "Dataset version, used in update operation",
 			},
 			"dataset_id": {
+				Type:     schema.TypeString,
+				Computed: true,
+			},
+			"region_id": {
 				Type:     schema.TypeString,
 				Computed: true,
 			},
@@ -138,14 +112,6 @@ func resourceAlibabacloudStackAistudioDataset() *schema.Resource {
 				Type:     schema.TypeString,
 				Computed: true,
 			},
-			"data_process_task_type": {
-				Type:     schema.TypeInt,
-				Computed: true,
-			},
-			"data_sub_process_task_type_computed": {
-				Type:     schema.TypeInt,
-				Computed: true,
-			},
 		},
 	}
 	setResourceFunc(resource, resourceAlibabacloudStackAistudioDatasetCreate, resourceAlibabacloudStackAistudioDatasetRead, resourceAlibabacloudStackAistudioDatasetUpdate, resourceAlibabacloudStackAistudioDatasetDelete)
@@ -158,42 +124,24 @@ func resourceAlibabacloudStackAistudioDatasetCreate(d *schema.ResourceData, meta
 
 	request := map[string]interface{}{}
 	request["datasetName"] = d.Get("dataset_name").(string)
-	request["regionId"] = d.Get("region_id").(string)
-	request["dataSource"] = d.Get("data_source").(int)
-	request["dataType"] = d.Get("data_type").(int)
 	request["datasetType"] = d.Get("dataset_type").(int)
-	request["shareType"] = d.Get("share_type").(int)
-	request["datasetVersion"] = d.Get("dataset_version").(string)
+	request["dataType"] = d.Get("data_type").(int)
+	request["dataSource"] = d.Get("data_source").(int)
+	request["sourceType"] = d.Get("source_type").(int)
+	request["isDirectory"] = d.Get("is_directory").(int)
+	request["dataPath"] = d.Get("data_path").(string)
 
 	if v, ok := d.GetOk("dataset_description"); ok {
 		request["datasetDescription"] = v.(string)
 	}
-	if v, ok := d.GetOk("data_sub_process_task_type"); ok {
-		request["dataSubProcessTaskType"] = v.(int)
+	if v, ok := d.GetOk("data_process_options"); ok {
+		request["dataProcessOptions"] = v.(string)
 	}
-	if v, ok := d.GetOk("is_directory"); ok {
-		request["isDirectory"] = v.(int)
+	if v, ok := d.GetOk("source_info"); ok {
+		request["sourceInfo"] = v.(string)
 	}
-	if v, ok := d.GetOk("source_type"); ok {
-		request["sourceType"] = v.(int)
-	}
-	if v, ok := d.GetOk("filebrowser"); ok {
-		request["filebrowser"] = v.(string)
-	}
-	if v, ok := d.GetOk("sfm_data_path"); ok {
-		request["sfmDataPath"] = v.(string)
-	}
-	if v, ok := d.GetOk("init_result_path"); ok {
-		request["initResultPath"] = v.(string)
-	}
-	if v, ok := d.GetOk("filebrowser_data"); ok {
-		request["filebrowserData"] = v.(string)
-	}
-	if v, ok := d.GetOk("file_url"); ok {
-		request["fileUrl"] = v.(string)
-	}
-	if v, ok := d.GetOk("select_dataset"); ok {
-		request["selectDataset"] = v.(string)
+	if v, ok := d.GetOk("version_description"); ok {
+		request["versionDescription"] = v.(string)
 	}
 
 	id, err := aistudioService.CreateAistudioDataset(request)
@@ -224,16 +172,11 @@ func resourceAlibabacloudStackAistudioDatasetRead(d *schema.ResourceData, meta i
 	d.Set("dataset_description", object["datasetDescription"])
 	d.Set("region_id", object["regionId"])
 	d.Set("data_source", object["dataSource"])
-	d.Set("data_type", object["dataType"])
-	d.Set("dataset_type", object["datasetType"])
-	d.Set("share_type", object["shared"])
 	d.Set("latest_version", object["latestVersion"])
 	d.Set("version_count", object["versionCount"])
 	d.Set("dataset_gmt_create", object["datasetGmtCreate"])
 	d.Set("gmt_modified", object["gmtModified"])
 	d.Set("aliyun_uid", object["aliyunUid"])
-	d.Set("data_process_task_type", object["dataProcessTaskType"])
-	d.Set("data_sub_process_task_type_computed", object["dataSubProcessTaskType"])
 
 	return nil
 }
@@ -244,7 +187,6 @@ func resourceAlibabacloudStackAistudioDatasetUpdate(d *schema.ResourceData, meta
 
 	update := false
 	request := map[string]interface{}{}
-	request["datasetId"] = d.Id()
 
 	if d.HasChange("dataset_name") {
 		update = true
@@ -252,11 +194,20 @@ func resourceAlibabacloudStackAistudioDatasetUpdate(d *schema.ResourceData, meta
 	}
 	if d.HasChange("dataset_description") {
 		update = true
-		request["datasetDescription"] = d.Get("dataset_description").(string)
+		// UpdateDataset uses "description" instead of "datasetDescription"
+		request["description"] = d.Get("dataset_description").(string)
 	}
-	if d.HasChange("share_type") {
+	if d.HasChange("dataset_version") {
 		update = true
-		request["shareType"] = d.Get("share_type").(int)
+		request["datasetVersion"] = d.Get("dataset_version").(string)
+	}
+	if d.HasChange("version_description") {
+		update = true
+		request["versionDescription"] = d.Get("version_description").(string)
+	}
+	if d.HasChange("dataset_type") {
+		update = true
+		request["datasetType"] = d.Get("dataset_type").(int)
 	}
 
 	if update {
