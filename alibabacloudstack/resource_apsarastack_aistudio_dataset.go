@@ -1,6 +1,7 @@
 package alibabacloudstack
 
 import (
+	"encoding/json"
 	"log"
 	"time"
 
@@ -138,7 +139,11 @@ func resourceAlibabacloudStackAistudioDatasetCreate(d *schema.ResourceData, meta
 		request["dataProcessOptions"] = v.(string)
 	}
 	if v, ok := d.GetOk("source_info"); ok {
-		request["sourceInfo"] = v.(string)
+		sourceInfo := make(map[string]interface{})
+		if err := json.Unmarshal([]byte(v.(string)), &sourceInfo); err != nil {
+			return errmsgs.WrapErrorf(err, "source_info must be a JSON object, got: %v", v.(string))
+		}
+		request["sourceInfo"] = sourceInfo
 	}
 	if v, ok := d.GetOk("version_description"); ok {
 		request["versionDescription"] = v.(string)
@@ -150,7 +155,7 @@ func resourceAlibabacloudStackAistudioDatasetCreate(d *schema.ResourceData, meta
 	}
 
 	d.SetId(id)
-	return resourceAlibabacloudStackAistudioDatasetRead(d, meta)
+	return nil
 }
 
 func resourceAlibabacloudStackAistudioDatasetRead(d *schema.ResourceData, meta interface{}) error {
@@ -216,7 +221,7 @@ func resourceAlibabacloudStackAistudioDatasetUpdate(d *schema.ResourceData, meta
 		}
 	}
 
-	return resourceAlibabacloudStackAistudioDatasetRead(d, meta)
+	return nil
 }
 
 func resourceAlibabacloudStackAistudioDatasetDelete(d *schema.ResourceData, meta interface{}) error {

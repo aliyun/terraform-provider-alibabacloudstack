@@ -110,13 +110,13 @@ func dataSourceAlibabacloudStackAistudioDatasetsRead(d *schema.ResourceData, met
 	if v, ok := d.GetOk("dataset_name"); ok {
 		request["datasetName"] = v.(string)
 	}
-	if v, ok := d.GetOk("data_source"); ok {
+	if v, ok := d.GetOkExists("data_source"); ok {
 		request["dataSource"] = v.(int)
 	}
-	if v, ok := d.GetOk("data_type"); ok {
+	if v, ok := d.GetOkExists("data_type"); ok {
 		request["dataType"] = v.(int)
 	}
-	if v, ok := d.GetOk("dataset_type"); ok {
+	if v, ok := d.GetOkExists("dataset_type"); ok {
 		request["datasetType"] = v.(int)
 	}
 

@@ -108,6 +108,16 @@ data "alibabacloudstack_aistudio_datasets" "default" {
 					resource.TestCheckResourceAttr(resourceId, "ids.#", "1"),
 				),
 			},
+			{
+				Config: `
+data "alibabacloudstack_aistudio_datasets" "default" {
+  name_regex = "^no-such-dataset-prefix-"
+}
+`,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceId, "datasets.#", "0"),
+				),
+			},
 		},
 	})
 }

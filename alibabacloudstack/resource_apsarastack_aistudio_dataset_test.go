@@ -40,6 +40,7 @@ func TestAccAlibabacloudStackAistudioDataset_basic(t *testing.T) {
 					"source_type":          1,
 					"version_description":  "initial version",
 					"data_process_options": "{}",
+					"source_info":          TfRawString(`"{\"fileFormat\":\"jsonl\"}"`),
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
@@ -52,6 +53,7 @@ func TestAccAlibabacloudStackAistudioDataset_basic(t *testing.T) {
 						"source_type":          "1",
 						"version_description":  "initial version",
 						"data_process_options": "{}",
+						"source_info":          "{\"fileFormat\":\"jsonl\"}",
 					}),
 				),
 			},
@@ -139,6 +141,7 @@ func TestAccAlibabacloudStackAistudioDataset_Update(t *testing.T) {
 					"dataset_type":        1,
 					"data_path":           "oss://my-bucket/datasets/tf-test/",
 					"source_type":         1,
+					"dataset_version":     "v1",
 					"version_description": "second version description",
 				}),
 				Check: resource.ComposeTestCheckFunc(
@@ -146,6 +149,7 @@ func TestAccAlibabacloudStackAistudioDataset_Update(t *testing.T) {
 						"dataset_name":        name + "-updated",
 						"dataset_description": "updated description",
 						"dataset_type":        "1",
+						"dataset_version":     "v1",
 						"version_description": "second version description",
 					}),
 				),
