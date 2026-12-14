@@ -662,6 +662,7 @@ func getDataSourcesMap() map[string]*schema.Resource {
 		"alibabacloudstack_bmcp_nodes":                                       dataSourceAlibabacloudStackBmcpNodes(),
 		"alibabacloudstack_bmcp_clusters":                                    dataSourceAlibabacloudStackBmcpClusters(),
 		"alibabacloudstack_log_clusters":                                     dataSourceAlibabacloudStackLogClusters(),
+		"alibabacloudstack_aistudio_datasets":                                dataSourceAlibabacloudStackAistudioDatasets(),
 	}
 	if v, err := stringToBool(os.Getenv("APSARASTACK_IN_ALIBABACLOUDSTACK")); err == nil && !v {
 		return maps
@@ -1149,6 +1150,7 @@ func getResourcesMap() map[string]*schema.Resource {
 		"alibabacloudstack_bcmp_security_group_rule":                        resourceAlibabacloudStackBmcpSecurityGroupRule(),
 		"alibabacloudstack_bmcp_security_group_rule":                        resourceAlibabacloudStackBmcpSecurityGroupRule(),
 		"alibabacloudstack_bmcp_cluster":                                    resourceAlibabacloudStackBmcpCluster(),
+		"alibabacloudstack_aistudio_dataset":                                resourceAlibabacloudStackAistudioDataset(),
 	}
 	if v, err := stringToBool(os.Getenv("APSARASTACK_IN_ALIBABACLOUDSTACK")); err == nil && !v {
 		return maps

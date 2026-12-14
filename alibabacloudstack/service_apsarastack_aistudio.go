@@ -333,3 +333,150 @@ func (s *AistudioService) DeleteAistudioImageVersion(imageId, versionId string) 
 	}
 	return nil
 }
+
+// ============================================================================
+// Aistudio Resource Pool
+// ============================================================================
+
+// ListAistudioResourcePools calls GetResourcePoolList with the supplied query
+// parameters and hands back the raw response, which carries "data" and
+// "totalCount".
+func (s *AistudioService) ListAistudioResourcePools(query map[string]interface{}) (map[string]interface{}, error) {
+	return s.client.DoTeaRequest("GET", aistudioPopcode, aistudioApiVersion, "GetResourcePoolList",
+		"/resource/pool/list", nil, query, nil)
+}
+
+// DescribeAistudioResourcePool reads one resource pool through GetResourcePoolDetail.
+func (s *AistudioService) DescribeAistudioResourcePool(id string) (map[string]interface{}, error) {
+	response, err := s.client.DoTeaRequest("GET", aistudioPopcode, aistudioApiVersion, "GetResourcePoolDetail",
+		"/resource/pool/detail/"+id, nil, nil, nil)
+	if err != nil {
+		// Treat permission-denied-on-deleted-resource as not-found so that
+		// StateRefreshFunc can terminate cleanly after Delete.
+		if errmsgs.NotFoundError(err) || errmsgs.IsThrottling(err) {
+			return nil, errmsgs.GetNotFoundErrorFromString(errmsgs.GetNotFoundMessage("AistudioResourcePool", id))
+		}
+		// The backend may return an internal-error wrapper around a permission
+		// denial once the resource enters the deleting lifecycle.
+		if strings.Contains(err.Error(), "You are not authorized to do this action") {
+			return nil, errmsgs.GetNotFoundErrorFromString(errmsgs.GetNotFoundMessage("AistudioResourcePool", id))
+		}
+		return nil, err
+	}
+
+	object, ok := response["data"].(map[string]interface{})
+	if !ok {
+		return nil, errmsgs.GetNotFoundErrorFromString(errmsgs.GetNotFoundMessage("AistudioResourcePool", id))
+	}
+	return object, nil
+}
+
+// CreateAistudioResourcePool posts the create request body and returns the
+// resourcePoolId handed back in the "data" field.
+func (s *AistudioService) CreateAistudioResourcePool(request map[string]interface{}) (string, error) {
+	response, err := s.client.DoTeaRequest("POST", aistudioPopcode, aistudioApiVersion, "CreateResourcePool",
+		"/resource/pool/create", nil, nil, request)
+	if err != nil {
+		return "", err
+	}
+
+	data, ok := response["data"].(map[string]interface{})
+	if !ok {
+		return "", errmsgs.Error("CreateResourcePool did not return data object, response: %v", response)
+	}
+	id, ok := data["resourcePoolId"].(string)
+	if !ok || id == "" {
+		return "", errmsgs.Error("CreateResourcePool did not return a resourcePoolId, response: %v", response)
+	}
+	return id, nil
+}
+
+// ModifyAistudioResourcePool sends the update body for UpdateResourcePool.
+func (s *AistudioService) ModifyAistudioResourcePool(id string, body map[string]interface{}) error {
+	response, err := s.client.DoTeaRequest("POST", aistudioPopcode, aistudioApiVersion, "UpdateResourcePool",
+		"/resource/pool/update/"+id, nil, nil, body)
+	if err != nil {
+		return err
+	}
+	if success, ok := response["success"].(bool); ok && !success {
+		return errmsgs.Error("UpdateResourcePool failed: %v", response["errorMessage"])
+	}
+	return nil
+}
+
+// DeleteAistudioResourcePool removes the resource pool.
+func (s *AistudioService) DeleteAistudioResourcePool(id string) error {
+	_, err := s.client.DoTeaRequest("DELETE", aistudioPopcode, aistudioApiVersion, "DeleteResourcePool",
+		"/resource/pool/delete/"+id, nil, nil, nil)
+	return err
+}
+
+// ============================================================================
+// Aistudio Dataset
+// ============================================================================
+
+// ListAistudioDatasets calls ListDatasets with the supplied query parameters.
+func (s *AistudioService) ListAistudioDatasets(query map[string]interface{}) (map[string]interface{}, error) {
+	return s.client.DoTeaRequest("GET", aistudioPopcode, aistudioApiVersion, "ListDatasets",
+		"/dataset/listDatasets", nil, query, nil)
+}
+
+// DescribeAistudioDataset reads one dataset through GetDataset.
+func (s *AistudioService) DescribeAistudioDataset(id string) (map[string]interface{}, error) {
+	response, err := s.client.DoTeaRequest("GET", aistudioPopcode, aistudioApiVersion, "GetDataset",
+		"/dataset/get/"+id, nil, nil, nil)
+	if err != nil {
+		if errmsgs.NotFoundError(err) || errmsgs.IsThrottling(err) {
+			return nil, errmsgs.GetNotFoundErrorFromString(errmsgs.GetNotFoundMessage("AistudioDataset", id))
+		}
+		if strings.Contains(err.Error(), "You are not authorized to do this action") {
+			return nil, errmsgs.GetNotFoundErrorFromString(errmsgs.GetNotFoundMessage("AistudioDataset", id))
+		}
+		return nil, err
+	}
+
+	object, ok := response["data"].(map[string]interface{})
+	if !ok {
+		return nil, errmsgs.GetNotFoundErrorFromString(errmsgs.GetNotFoundMessage("AistudioDataset", id))
+	}
+	return object, nil
+}
+
+// CreateAistudioDataset posts the create request body and returns the datasetId.
+func (s *AistudioService) CreateAistudioDataset(request map[string]interface{}) (string, error) {
+	response, err := s.client.DoTeaRequest("POST", aistudioPopcode, aistudioApiVersion, "CreateDataset",
+		"/dataset/create", nil, nil, request)
+	if err != nil {
+		return "", err
+	}
+
+	data, ok := response["data"].(map[string]interface{})
+	if !ok {
+		return "", errmsgs.Error("CreateDataset did not return data object, response: %v", response)
+	}
+	id, ok := data["datasetId"].(string)
+	if !ok || id == "" {
+		return "", errmsgs.Error("CreateDataset did not return a datasetId, response: %v", response)
+	}
+	return id, nil
+}
+
+// ModifyAistudioDataset sends the update body for UpdateDataset.
+func (s *AistudioService) ModifyAistudioDataset(id string, body map[string]interface{}) error {
+	response, err := s.client.DoTeaRequest("POST", aistudioPopcode, aistudioApiVersion, "UpdateDataset",
+		"/dataset/update/"+id, nil, nil, body)
+	if err != nil {
+		return err
+	}
+	if success, ok := response["success"].(bool); ok && !success {
+		return errmsgs.Error("UpdateDataset failed: %v", response["errorMessage"])
+	}
+	return nil
+}
+
+// DeleteAistudioDataset removes the dataset.
+func (s *AistudioService) DeleteAistudioDataset(id string) error {
+	_, err := s.client.DoTeaRequest("DELETE", aistudioPopcode, aistudioApiVersion, "DeleteDataset",
+		"/dataset/delete/"+id, nil, nil, nil)
+	return err
+}
