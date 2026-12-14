@@ -684,6 +684,7 @@ func getResourcesMap() map[string]*schema.Resource {
 		"alibabacloudstack_ess_scaling_configuration":              resourceAlibabacloudStackEssScalingConfiguration(),
 		"alibabacloudstack_aistudio_code_repo":                     resourceAlibabacloudStackAistudioCodeRepo(),
 		"alibabacloudstack_aistudio_image":                         resourceAlibabacloudStackAistudioImage(),
+		"alibabacloudstack_aistudio_image_version":                 resourceAlibabacloudStackAistudioImageVersion(),
 		"alibabacloudstack_aistudio_online_service":                resourceAlibabacloudStackAistudioOnlineService(),
 		"alibabacloudstack_adb_account":                            resourceAlibabacloudStackAdbAccount(),
 		"alibabacloudstack_adb_backup_policy":                      resourceAlibabacloudStackAdbBackupPolicy(),

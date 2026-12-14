@@ -28,6 +28,20 @@ var aistudioImageStringAttrs = map[string]string{
 	"target_version":  "targetVersion",
 }
 
+// aistudioImageVersionStringAttrs is the subset used by image_version resource.
+// It omits image_name because that is a collection-level attribute.
+var aistudioImageVersionStringAttrs = map[string]string{
+	"image_version":   "imageVersion",
+	"image_desc":      "imageDesc",
+	"image_namespace": "imageNamespace",
+	"image_repo":      "imageRepo",
+	"image_repo_tag":  "imageRepoTag",
+	"image_address":   "imageAddress",
+	"gpu_driver":      "gpuDriver",
+	"image_size":      "imageSize",
+	"target_version":  "targetVersion",
+}
+
 // aistudioImageIntAttrs maps the Integer-typed schema attributes.
 var aistudioImageIntAttrs = map[string]string{
 	"frame_work":        "frameWork",
@@ -71,6 +85,7 @@ func resourceAlibabacloudStackAistudioImage() *schema.Resource {
 		"image_version": {
 			Type:     schema.TypeString,
 			Required: true,
+			ForceNew: true,
 		},
 		"image_desc": {
 			Type:         schema.TypeString,
@@ -105,15 +120,6 @@ func resourceAlibabacloudStackAistudioImage() *schema.Resource {
 			Type:     schema.TypeString,
 			Optional: true,
 		},
-		// target_version is used only during Update. When set, UpdateCustomImage
-		// creates a new version with this version number while keeping the old
-		// version intact. The backend treats it as a version upgrade operation.
-		// After a successful update the new version becomes the latest_version.
-		"target_version": {
-			Type:     schema.TypeString,
-			Optional: true,
-		},
-
 		// Configurable int attributes.
 		"frame_work": {
 			Type:     schema.TypeInt,
@@ -219,11 +225,15 @@ func buildAistudioImageRequest(d *schema.ResourceData, imageId ...string) (map[s
 	}
 
 	for attr, wire := range aistudioImageStringAttrs {
-		v := d.Get(attr).(string)
-		if v == "" {
+		v, ok := d.GetOk(attr)
+		if !ok {
 			continue
 		}
-		request[wire] = v
+		s, ok := v.(string)
+		if !ok || s == "" {
+			continue
+		}
+		request[wire] = s
 	}
 	for attr, wire := range aistudioImageIntAttrs {
 		v, ok := d.GetOkExists(attr)
@@ -416,70 +426,23 @@ func resourceAlibabacloudStackAistudioImageUpdate(d *schema.ResourceData, meta i
 	client := meta.(*connectivity.AlibabacloudStackClient)
 	aistudioService := AistudioService{client}
 
-	versions, err := aistudioService.ListAistudioImageVersions(d.Id())
+	// image_version is ForceNew, so it never changes during Update.
+	configuredVersion := d.Get("image_version").(string)
+
+	object, err := aistudioService.DescribeAistudioImageVersion(d.Id(), configuredVersion)
 	if err != nil {
 		return errmsgs.WrapError(err)
 	}
-	if len(versions) == 0 {
-		return errmsgs.Error("AistudioImage %s has no versions to update", d.Id())
+
+	versionId, _ := object["imageVersionId"].(string)
+	if versionId == "" {
+		return errmsgs.Error("AistudioImage %s version %s missing imageVersionId", d.Id(), configuredVersion)
 	}
-
-	configuredVersion := d.Get("image_version").(string)
-
-	// Check whether the configured version already exists in the backend.
-	var existingVersion map[string]interface{}
-	if configuredVersion != "" {
-		for _, v := range versions {
-			if vv, ok := v["imageVersion"].(string); ok && vv == configuredVersion {
-				existingVersion = v
-				break
-			}
-		}
-	}
-
-	if existingVersion == nil {
-		// The configured version does not exist yet: append a new version by
-		// calling CreateCustomImage with the existing imageId. This matches the
-		// console "add version" behaviour.
-		log.Printf("[DEBUG] AistudioImage %s version %s does not exist, appending new version", d.Id(), configuredVersion)
-		request, err := buildAistudioImageRequest(d, d.Id())
-		if err != nil {
-			return err
-		}
-		if _, err := aistudioService.CreateAistudioImage(request); err != nil {
-			return errmsgs.WrapError(err)
-		}
-		// Wait until the new version is visible.
-		err = resource.Retry(d.Timeout(schema.TimeoutUpdate), func() *resource.RetryError {
-			vers, err := aistudioService.ListAistudioImageVersions(d.Id())
-			if err != nil {
-				return resource.NonRetryableError(err)
-			}
-			for _, v := range vers {
-				if vv, ok := v["imageVersion"].(string); ok && vv == configuredVersion {
-					return nil
-				}
-			}
-			return resource.RetryableError(fmt.Errorf("waiting for new version %s to be created", configuredVersion))
-		})
-		if err != nil {
-			return errmsgs.WrapErrorf(err, errmsgs.IdMsg, d.Id())
-		}
-		return resourceAlibabacloudStackAistudioImageRead(d, meta)
-	}
-
-	// The configured version already exists: update its attributes via
-	// UpdateCustomImage.
-	log.Printf("[DEBUG] AistudioImage %s version %s exists, updating attributes", d.Id(), configuredVersion)
-	versionId, _ := existingVersion["imageVersionId"].(string)
 
 	body := map[string]interface{}{
 		"imageId":        d.Id(),
 		"imageVersion":   configuredVersion,
 		"imageVersionId": versionId,
-	}
-	if d.HasChange("target_version") {
-		body["targetVersion"] = d.Get("target_version").(string)
 	}
 	if d.HasChange("use_case_list") {
 		v, ok := d.GetOk("use_case_list")
@@ -490,6 +453,10 @@ func resourceAlibabacloudStackAistudioImageUpdate(d *schema.ResourceData, meta i
 			}
 			body["useCaseList"] = value
 		}
+	}
+
+	if len(body) <= 3 {
+		return resourceAlibabacloudStackAistudioImageRead(d, meta)
 	}
 
 	if err := aistudioService.ModifyAistudioImage(body); err != nil {

@@ -315,6 +315,40 @@ func (s *AistudioService) ListAistudioImageVersions(imageId string) ([]map[strin
 	return results, nil
 }
 
+// DescribeAistudioImageVersion reads one version through ListImageVersions.
+func (s *AistudioService) DescribeAistudioImageVersion(imageId, version string) (map[string]interface{}, error) {
+	versions, err := s.ListAistudioImageVersions(imageId)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range versions {
+		if vv, ok := v["imageVersion"].(string); ok && vv == version {
+			return v, nil
+		}
+	}
+	return nil, errmsgs.GetNotFoundErrorFromString(errmsgs.GetNotFoundMessage("AistudioImageVersion", version))
+}
+
+// DescribeAistudioImageVersionById is a single-argument wrapper for the test
+// framework, which expects describe methods to take one id string.
+// The id format is "imageId:version".
+func (s *AistudioService) DescribeAistudioImageVersionById(id string) (map[string]interface{}, error) {
+	imageId, version, err := parseAistudioImageVersionId(id)
+	if err != nil {
+		return nil, err
+	}
+	return s.DescribeAistudioImageVersion(imageId, version)
+}
+
+// parseAistudioImageVersionId splits the compound id "imageId:version".
+func parseAistudioImageVersionId(id string) (string, string, error) {
+	parts := strings.SplitN(id, ":", 2)
+	if len(parts) != 2 {
+		return "", "", errmsgs.Error("invalid AistudioImageVersion id %s, expected imageId:version", id)
+	}
+	return parts[0], parts[1], nil
+}
+
 // DeleteAistudioImageVersion removes a single image version by imageVersionId.
 // The backend requires both imageId and imageVersionId even though the POP
 // parameter only declares imageVersionId.
