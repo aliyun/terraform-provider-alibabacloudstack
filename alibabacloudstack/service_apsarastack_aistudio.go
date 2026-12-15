@@ -335,7 +335,6 @@ func (s *AistudioService) DeleteAistudioImageVersion(imageId, versionId string) 
 }
 
 // ============================================================================
-<<<<<<< HEAD
 // Aistudio Dataset
 // ============================================================================
 
@@ -361,7 +360,59 @@ func (s *AistudioService) DescribeAistudioDataset(id string) (map[string]interfa
 			strings.Contains(err.Error(), "The dataset does not exist") {
 			return nil, errmsgs.GetNotFoundErrorFromString(errmsgs.GetNotFoundMessage("AistudioDataset", id))
 		}
-=======
+		return nil, err
+	}
+
+	object, ok := response["data"].(map[string]interface{})
+	if !ok {
+		return nil, errmsgs.GetNotFoundErrorFromString(errmsgs.GetNotFoundMessage("AistudioDataset", id))
+	}
+	return object, nil
+}
+
+// CreateAistudioDataset posts the create request body and returns the datasetId.
+// CreateDataset uses API version 2025-01-15 on the 236E environment.
+func (s *AistudioService) CreateAistudioDataset(request map[string]interface{}) (string, error) {
+	response, err := s.client.DoTeaRequest("POST", aistudioPopcode, "2025-01-15", "CreateDataset",
+		"/dataset/createDataset", nil, nil, request)
+	if err != nil {
+		return "", err
+	}
+
+	// Actual response wraps datasetId inside a data object:
+	// {"data": {"datasetId": "...", "datasetVersion": "v1"}, "success": true}
+	data, ok := response["data"].(map[string]interface{})
+	if !ok {
+		return "", errmsgs.Error("CreateDataset did not return data object, response: %v", response)
+	}
+	id, ok := data["datasetId"].(string)
+	if !ok || id == "" {
+		return "", errmsgs.Error("CreateDataset did not return a datasetId, response: %v", response)
+	}
+	return id, nil
+}
+
+// ModifyAistudioDataset sends the update body for UpdateDataset.
+func (s *AistudioService) ModifyAistudioDataset(id string, body map[string]interface{}) error {
+	response, err := s.client.DoTeaRequest("POST", aistudioPopcode, aistudioApiVersion, "UpdateDataset",
+		"/dataset/updateDataset/"+id, nil, nil, body)
+	if err != nil {
+		return err
+	}
+	if success, ok := response["success"].(bool); ok && !success {
+		return errmsgs.Error("UpdateDataset failed: %v", response["errorMessage"])
+	}
+	return nil
+}
+
+// DeleteAistudioDataset removes the dataset.
+func (s *AistudioService) DeleteAistudioDataset(id string) error {
+	_, err := s.client.DoTeaRequest("DELETE", aistudioPopcode, aistudioApiVersion, "DeleteDataset",
+		"/dataset/deleteDataset/"+id, nil, nil, nil)
+	return err
+}
+
+// ============================================================================
 // Aistudio CodeRepo (CodeSet)
 // ============================================================================
 
@@ -380,48 +431,24 @@ func (s *AistudioService) DescribeAistudioCodeRepo(id string) (map[string]interf
 	response, err := s.client.DoTeaRequest("GET", aistudioPopcode, aistudioApiVersion, "GetCodeRepoDetail",
 		"/codeRepo/getCodeRepoDetail", nil, request, nil)
 	if err != nil {
->>>>>>> 536e1696 (feat(aistudio): add code_repo resource and datasource)
 		return nil, err
 	}
 
 	object, ok := response["data"].(map[string]interface{})
 	if !ok {
-<<<<<<< HEAD
-		return nil, errmsgs.GetNotFoundErrorFromString(errmsgs.GetNotFoundMessage("AistudioDataset", id))
-=======
 		return nil, errmsgs.GetNotFoundErrorFromString(errmsgs.GetNotFoundMessage("AistudioCodeRepo", id))
->>>>>>> 536e1696 (feat(aistudio): add code_repo resource and datasource)
 	}
 	return object, nil
 }
 
-<<<<<<< HEAD
-// CreateAistudioDataset posts the create request body and returns the datasetId.
-// CreateDataset uses API version 2025-01-15 on the 236E environment.
-func (s *AistudioService) CreateAistudioDataset(request map[string]interface{}) (string, error) {
-	response, err := s.client.DoTeaRequest("POST", aistudioPopcode, "2025-01-15", "CreateDataset",
-		"/dataset/createDataset", nil, nil, request)
-=======
 // CreateAistudioCodeRepo posts the create request body and returns the codeRepoId.
 func (s *AistudioService) CreateAistudioCodeRepo(request map[string]interface{}) (string, error) {
 	response, err := s.client.DoTeaRequest("POST", aistudioPopcode, aistudioApiVersion, "CreateCodeRepo",
 		"/codeRepo/createCodeRepo", nil, nil, request)
->>>>>>> 536e1696 (feat(aistudio): add code_repo resource and datasource)
 	if err != nil {
 		return "", err
 	}
 
-<<<<<<< HEAD
-	// Actual response wraps datasetId inside a data object:
-	// {"data": {"datasetId": "...", "datasetVersion": "v1"}, "success": true}
-	data, ok := response["data"].(map[string]interface{})
-	if !ok {
-		return "", errmsgs.Error("CreateDataset did not return data object, response: %v", response)
-	}
-	id, ok := data["datasetId"].(string)
-	if !ok || id == "" {
-		return "", errmsgs.Error("CreateDataset did not return a datasetId, response: %v", response)
-=======
 	data, ok := response["data"].(map[string]interface{})
 	if !ok {
 		return "", errmsgs.Error("CreateCodeRepo did not return data object, response: %v", response)
@@ -429,17 +456,10 @@ func (s *AistudioService) CreateAistudioCodeRepo(request map[string]interface{})
 	id, ok := data["codeRepoId"].(string)
 	if !ok || id == "" {
 		return "", errmsgs.Error("CreateCodeRepo did not return a codeRepoId, response: %v", response)
->>>>>>> 536e1696 (feat(aistudio): add code_repo resource and datasource)
 	}
 	return id, nil
 }
 
-<<<<<<< HEAD
-// ModifyAistudioDataset sends the update body for UpdateDataset.
-func (s *AistudioService) ModifyAistudioDataset(id string, body map[string]interface{}) error {
-	response, err := s.client.DoTeaRequest("POST", aistudioPopcode, aistudioApiVersion, "UpdateDataset",
-		"/dataset/updateDataset/"+id, nil, nil, body)
-=======
 // ModifyAistudioCodeRepo sends the update body for UpdateCodeRepo.
 func (s *AistudioService) ModifyAistudioCodeRepo(body map[string]interface{}) error {
 	codeRepoId, ok := body["codeRepoId"].(string)
@@ -448,27 +468,15 @@ func (s *AistudioService) ModifyAistudioCodeRepo(body map[string]interface{}) er
 	}
 	response, err := s.client.DoTeaRequest("PUT", aistudioPopcode, aistudioApiVersion, "UpdateCodeRepo",
 		"/codeRepo/updateCodeRepo", nil, map[string]interface{}{"codeRepoId": codeRepoId}, body)
->>>>>>> 536e1696 (feat(aistudio): add code_repo resource and datasource)
 	if err != nil {
 		return err
 	}
 	if success, ok := response["success"].(bool); ok && !success {
-<<<<<<< HEAD
-		return errmsgs.Error("UpdateDataset failed: %v", response["errorMessage"])
-=======
 		return errmsgs.Error("UpdateCodeRepo failed: %v", response["errorMessage"])
->>>>>>> 536e1696 (feat(aistudio): add code_repo resource and datasource)
 	}
 	return nil
 }
 
-<<<<<<< HEAD
-// DeleteAistudioDataset removes the dataset.
-func (s *AistudioService) DeleteAistudioDataset(id string) error {
-	_, err := s.client.DoTeaRequest("DELETE", aistudioPopcode, aistudioApiVersion, "DeleteDataset",
-		"/dataset/deleteDataset/"+id, nil, nil, nil)
-	return err
-=======
 // DeleteAistudioCodeRepo removes the code repo by codeRepoId.
 func (s *AistudioService) DeleteAistudioCodeRepo(id string) error {
 	request := map[string]interface{}{
@@ -483,5 +491,4 @@ func (s *AistudioService) DeleteAistudioCodeRepo(id string) error {
 		return errmsgs.Error("DeleteCodeRepo failed: %v", response["errorMessage"])
 	}
 	return nil
->>>>>>> 536e1696 (feat(aistudio): add code_repo resource and datasource)
 }
