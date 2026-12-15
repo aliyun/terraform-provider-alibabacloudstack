@@ -1,0 +1,99 @@
+package alibabacloudstack
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+)
+
+func TestAccAlibabacloudStackAistudioCodeReposDataSource_basic(t *testing.T) {
+	rand := getAccTestRandInt(10000, 99999)
+	name := fmt.Sprintf("tf-testacc-aistudio-coderepo-%d", rand)
+	resourceId := "data.alibabacloudstack_aistudio_code_repos.default"
+	testAccConfig := resourceTestAccConfigFunc(resourceId, name, aistudioCodeReposBasicdependence)
+
+	ResourceTest(t, resource.TestCase{
+		PreCheck: func() {
+			testAccPreCheck(t, resourceId)
+		},
+		Providers: testAccProviders,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccConfig(map[string]interface{}{}),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrSet(resourceId, "ids.#"),
+					resource.TestCheckResourceAttrSet(resourceId, "code_repos.#"),
+					resource.TestCheckResourceAttrSet(resourceId, "code_repos.0.code_repo_id"),
+					resource.TestCheckResourceAttrSet(resourceId, "code_repos.0.code_repo_name"),
+					resource.TestCheckResourceAttrSet(resourceId, "code_repos.0.code_repo_type"),
+				),
+			},
+		},
+	})
+}
+
+func TestAccAlibabacloudStackAistudioCodeReposDataSource_nameRegex(t *testing.T) {
+	rand := getAccTestRandInt(10000, 99999)
+	name := fmt.Sprintf("tf-testacc-aistudio-coderepo-%d", rand)
+	resourceId := "data.alibabacloudstack_aistudio_code_repos.default"
+	testAccConfig := resourceTestAccConfigFunc(resourceId, name, aistudioCodeReposBasicdependence)
+
+	ResourceTest(t, resource.TestCase{
+		PreCheck: func() {
+			testAccPreCheck(t, resourceId)
+		},
+		Providers: testAccProviders,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"name_regex": fmt.Sprintf("^%s", name),
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrSet(resourceId, "ids.#"),
+					resource.TestCheckResourceAttrSet(resourceId, "code_repos.#"),
+				),
+			},
+		},
+	})
+}
+
+func TestAccAlibabacloudStackAistudioCodeReposDataSource_ids(t *testing.T) {
+	rand := getAccTestRandInt(10000, 99999)
+	name := fmt.Sprintf("tf-testacc-aistudio-coderepo-%d", rand)
+	resourceId := "data.alibabacloudstack_aistudio_code_repos.default"
+	testAccConfig := resourceTestAccConfigFunc(resourceId, name, aistudioCodeReposBasicdependence)
+
+	ResourceTest(t, resource.TestCase{
+		PreCheck: func() {
+			testAccPreCheck(t, resourceId)
+		},
+		Providers: testAccProviders,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccConfig(map[string]interface{}{}),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrSet(resourceId, "ids.#"),
+					resource.TestCheckResourceAttrSet(resourceId, "code_repos.#"),
+				),
+			},
+		},
+	})
+}
+
+func aistudioCodeReposBasicdependence(name string) string {
+	return fmt.Sprintf(`
+variable "name" {
+	default = "%s"
+}
+
+resource "alibabacloudstack_aistudio_code_repo" "default" {
+	code_repo_name   = var.name
+	code_repo_path   = "https://github.com/example/repo.git"
+	code_repo_type   = "1"
+	code_repo_source = "0"
+	description      = "test code repo for datasource"
+	data_source      = "0"
+}
+`, name)
+}
