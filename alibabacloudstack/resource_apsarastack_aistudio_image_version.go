@@ -23,6 +23,9 @@ func resourceAlibabacloudStackAistudioImageVersion() *schema.Resource {
 		"image_version": {
 			Type:     schema.TypeString,
 			Required: true,
+			// image_version is part of the composite ID (imageId:version). Changing
+			// it would create a new version rather than update the existing one.
+			ForceNew: true,
 		},
 		"image_desc": {
 			Type:         schema.TypeString,
@@ -276,23 +279,36 @@ func resourceAlibabacloudStackAistudioImageVersionUpdate(d *schema.ResourceData,
 		"imageVersionId": versionId,
 	}
 
-	if d.HasChange("target_version") {
-		body["targetVersion"] = d.Get("target_version").(string)
-	}
-	if d.HasChange("use_case_list") {
-		v, ok := d.GetOk("use_case_list")
-		if ok {
-			value, convErr := aistudioJSONParam("use_case_list", v.(string))
-			if convErr != nil {
-				return errmsgs.WrapError(convErr)
-			}
-			body["useCaseList"] = value
+	// String attributes
+	for _, attr := range []string{"image_desc", "image_namespace", "image_repo",
+		"image_repo_tag", "image_address", "gpu_driver", "image_size", "target_version"} {
+		if d.HasChange(attr) {
+			wire := aistudioImageStringAttrs[attr]
+			body[wire] = d.Get(attr).(string)
 		}
 	}
 
-	if len(body) <= 3 {
-		// Only the mandatory keys are present; nothing to update.
-		return resourceAlibabacloudStackAistudioImageVersionRead(d, meta)
+	// Int attributes
+	for _, attr := range []string{"frame_work", "available_service"} {
+		if d.HasChange(attr) {
+			wire := aistudioImageIntAttrs[attr]
+			body[wire] = d.Get(attr).(int)
+		}
+	}
+
+	// JSON attributes
+	for _, attr := range []string{"gpu_manufacturer_list", "use_case_list", "component_list"} {
+		if d.HasChange(attr) {
+			v, ok := d.GetOk(attr)
+			if ok {
+				wire := aistudioImageJSONAttrs[attr]
+				value, convErr := aistudioJSONParam(attr, v.(string))
+				if convErr != nil {
+					return errmsgs.WrapError(convErr)
+				}
+				body[wire] = value
+			}
+		}
 	}
 
 	if err := aistudioService.ModifyAistudioImage(body); err != nil {

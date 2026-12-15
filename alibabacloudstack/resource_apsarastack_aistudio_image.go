@@ -28,20 +28,6 @@ var aistudioImageStringAttrs = map[string]string{
 	"target_version":  "targetVersion",
 }
 
-// aistudioImageVersionStringAttrs is the subset used by image_version resource.
-// It omits image_name because that is a collection-level attribute.
-var aistudioImageVersionStringAttrs = map[string]string{
-	"image_version":   "imageVersion",
-	"image_desc":      "imageDesc",
-	"image_namespace": "imageNamespace",
-	"image_repo":      "imageRepo",
-	"image_repo_tag":  "imageRepoTag",
-	"image_address":   "imageAddress",
-	"gpu_driver":      "gpuDriver",
-	"image_size":      "imageSize",
-	"target_version":  "targetVersion",
-}
-
 // aistudioImageIntAttrs maps the Integer-typed schema attributes.
 var aistudioImageIntAttrs = map[string]string{
 	"frame_work":        "frameWork",
