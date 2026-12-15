@@ -127,9 +127,9 @@ func TestAccAlibabacloudStackAistudioImageVersion_update(t *testing.T) {
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
-						"image_version":  "v2.0.0",
-						"image_desc":     "version 2.0.0 updated by terraform",
-						"frame_work":     "1",
+						"image_version": "v2.0.0",
+						"image_desc":    "version 2.0.0 updated by terraform",
+						"frame_work":    "1",
 					}),
 				),
 			},

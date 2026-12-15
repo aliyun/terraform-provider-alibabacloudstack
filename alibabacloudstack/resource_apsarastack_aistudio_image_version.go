@@ -348,5 +348,3 @@ func resourceAlibabacloudStackAistudioImageVersionDelete(d *schema.ResourceData,
 
 	return nil
 }
-
-
