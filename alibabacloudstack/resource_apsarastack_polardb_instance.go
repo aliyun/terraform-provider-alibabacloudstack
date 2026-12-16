@@ -213,10 +213,11 @@ func resourceAlibabacloudStackPolardbInstance() *schema.Resource {
 				Computed: true,
 			},
 			"security_ips": {
-				Type:     schema.TypeSet,
-				Elem:     &schema.Schema{Type: schema.TypeString},
-				Computed: true,
-				Optional: true,
+				Type:          schema.TypeSet,
+				Elem:          &schema.Schema{Type: schema.TypeString},
+				Computed:      true,
+				Optional:      true,
+				ConflictsWith: []string{"security_groups"},
 			},
 			"db_cluster_security_group_name": {
 				Type:       schema.TypeString,
@@ -224,8 +225,10 @@ func resourceAlibabacloudStackPolardbInstance() *schema.Resource {
 				Deprecated: "This field is deprecated since the current version and will be removed in v3.20. Use `security_groups` instead.",
 			},
 			"security_groups": {
-				Type:     schema.TypeSet,
-				Optional: true,
+				Type:          schema.TypeSet,
+				Optional:      true,
+				Computed:      true,
+				ConflictsWith: []string{"security_ips"},
 				Elem: &schema.Resource{
 					Schema: map[string]*schema.Schema{
 						"group_name": {
