@@ -251,7 +251,7 @@ func TestAccAlibabacloudStackPolardbInstanceSecurityGroups(t *testing.T) {
 					"vswitch_id":               "${alibabacloudstack_vpc_vswitch.default.id}",
 					"security_groups": []map[string]interface{}{
 						{"group_name": "default", "security_ips": []string{"10.168.1.1", "100.69.7.112"}},
-						{"group_name": "test-group", "security_ips": []string{"192.168.1.1"}},
+						{"group_name": "testgroup", "security_ips": []string{"192.168.1.1"}},
 					},
 				}),
 				Check: resource.ComposeTestCheckFunc(
@@ -262,7 +262,7 @@ func TestAccAlibabacloudStackPolardbInstanceSecurityGroups(t *testing.T) {
 						"db_instance_storage":        CHECKSET,
 						"security_groups.#":          "2",
 						"security_groups.0.group_name":   "default",
-						"security_groups.1.group_name":   "test-group",
+						"security_groups.1.group_name":   "testgroup",
 					}),
 				),
 			},
@@ -270,7 +270,7 @@ func TestAccAlibabacloudStackPolardbInstanceSecurityGroups(t *testing.T) {
 				Config: testAccConfig(map[string]interface{}{
 					"security_groups": []map[string]interface{}{
 						{"group_name": "default", "security_ips": []string{"10.168.1.1", "100.69.7.112"}},
-						{"group_name": "test-group", "security_ips": []string{"192.168.1.1", "192.168.1.2"}},
+						{"group_name": "testgroup", "security_ips": []string{"192.168.1.1", "192.168.1.2"}},
 					},
 				}),
 				Check: resource.ComposeTestCheckFunc(
