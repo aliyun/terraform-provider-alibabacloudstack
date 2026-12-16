@@ -614,20 +614,49 @@ func isKmsPopGatewayMissing(err error) bool {
 		strings.Contains(err.Error(), "Specified api is not found")
 }
 
+// kmsPopGatewayAvailable records, per POP endpoint, that a probe has already
+// succeeded in this process. Only successes are shared: a failure stays cached on
+// its own client, so a node that gains the gateway later is not pinned to the
+// data gateway for the lifetime of the process.
+var (
+	kmsPopGatewayAvailable   = map[string]bool{}
+	kmsPopGatewaySharedMutex sync.Mutex
+)
+
 // ShouldUseKmsPopGateway probes and caches whether the KMS POP gateway is available.
 // remove in 3.21.0 when all nodes have KMS POP gateway deployed and legacy path is removed.
 func (client *AlibabacloudStackClient) ShouldUseKmsPopGateway() bool {
 	client.kmsPopGatewayMutex.Lock()
 	defer client.kmsPopGatewayMutex.Unlock()
-	if !client.kmsPopGatewayChecked {
-		log.Printf("[DEBUG] ShouldUseKmsPopGateway: POP gateway not checked yet, running probe")
-		client.kmsUsePopGateway = client.CheckKmsPopGateway()
-		client.kmsPopGatewayChecked = true
-		log.Printf("[DEBUG] ShouldUseKmsPopGateway: probe result cached, usePopGateway=%v", client.kmsUsePopGateway)
-	} else {
+	if client.kmsPopGatewayChecked {
 		log.Printf("[DEBUG] ShouldUseKmsPopGateway: using cached probe result, usePopGateway=%v", client.kmsUsePopGateway)
+		return client.kmsUsePopGateway
 	}
-	return client.kmsUsePopGateway
+
+	endpoint := client.Config.Endpoints[KmsCode]
+	if endpoint != "" {
+		kmsPopGatewaySharedMutex.Lock()
+		available := kmsPopGatewayAvailable[endpoint]
+		kmsPopGatewaySharedMutex.Unlock()
+		if available {
+			log.Printf("[DEBUG] ShouldUseKmsPopGateway: reusing successful probe result for endpoint %s", endpoint)
+			client.kmsUsePopGateway = true
+			client.kmsPopGatewayChecked = true
+			return true
+		}
+	}
+
+	log.Printf("[DEBUG] ShouldUseKmsPopGateway: POP gateway not checked yet, running probe")
+	available := client.CheckKmsPopGateway()
+	if available && endpoint != "" {
+		kmsPopGatewaySharedMutex.Lock()
+		kmsPopGatewayAvailable[endpoint] = true
+		kmsPopGatewaySharedMutex.Unlock()
+	}
+	client.kmsUsePopGateway = available
+	client.kmsPopGatewayChecked = true
+	log.Printf("[DEBUG] ShouldUseKmsPopGateway: probe result cached, usePopGateway=%v", available)
+	return available
 }
 
 func (client *AlibabacloudStackClient) GetCallerInfo() (map[string]interface{}, error) {
