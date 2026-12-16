@@ -77,13 +77,11 @@ func resourceAlibabacloudStackAistudioImage() *schema.Resource {
 		"image_name": {
 			Type:         schema.TypeString,
 			Required:     true,
-			ForceNew:     true,
 			ValidateFunc: validation.StringLenBetween(1, 64),
 		},
 		"image_desc": {
 			Type:         schema.TypeString,
 			Optional:     true,
-			ForceNew:     true,
 			ValidateFunc: validation.StringLenBetween(0, 256),
 		},
 		"frame_work": {
@@ -94,7 +92,6 @@ func resourceAlibabacloudStackAistudioImage() *schema.Resource {
 		"use_case_list": {
 			Type:         schema.TypeString,
 			Optional:     true,
-			ForceNew:     true,
 			ValidateFunc: validation.StringIsJSON,
 		},
 		"gpu_manufacturer_list": {
@@ -129,13 +126,14 @@ func resourceAlibabacloudStackAistudioImage() *schema.Resource {
 	imageResource := &schema.Resource{
 		Timeouts: &schema.ResourceTimeout{
 			Create: schema.DefaultTimeout(30 * time.Minute),
+			Update: schema.DefaultTimeout(10 * time.Minute),
 			Delete: schema.DefaultTimeout(20 * time.Minute),
 		},
 		Schema: resourceSchema,
 	}
 	setResourceFunc(imageResource, resourceAlibabacloudStackAistudioImageCreate,
 		resourceAlibabacloudStackAistudioImageRead,
-		nil,
+		resourceAlibabacloudStackAistudioImageUpdate,
 		resourceAlibabacloudStackAistudioImageDelete)
 	return imageResource
 }
@@ -312,6 +310,36 @@ func resourceAlibabacloudStackAistudioImageRead(d *schema.ResourceData, meta int
 	return nil
 }
 
+// UpdateCustomImage is dual-mode like CreateCustomImage and DeleteCustomImage:
+// it targets the collection while imageVersion and imageVersionId stay absent,
+// and switches to the version branch as soon as either appears. Only the
+// collection branch persists changes, and it accepts just these three
+// attributes - the same set the ASCM console exposes for editing.
+func resourceAlibabacloudStackAistudioImageUpdate(d *schema.ResourceData, meta interface{}) error {
+	client := meta.(*connectivity.AlibabacloudStackClient)
+	aistudioService := AistudioService{client}
+
+	body := map[string]interface{}{"imageId": d.Id()}
+	if d.HasChange("image_name") {
+		body["imageName"] = d.Get("image_name").(string)
+	}
+	if d.HasChange("image_desc") {
+		body["imageDesc"] = d.Get("image_desc").(string)
+	}
+	if d.HasChange("use_case_list") {
+		value, convErr := aistudioCollectionTagsParam(d.Get("use_case_list").(string))
+		if convErr != nil {
+			return errmsgs.WrapError(convErr)
+		}
+		body["useCaseList"] = value
+	}
+
+	if err := aistudioService.ModifyAistudioImage(body); err != nil {
+		return errmsgs.WrapError(err)
+	}
+	return resourceAlibabacloudStackAistudioImageRead(d, meta)
+}
+
 func resourceAlibabacloudStackAistudioImageDelete(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*connectivity.AlibabacloudStackClient)
 	aistudioService := AistudioService{client}
@@ -323,6 +351,16 @@ func resourceAlibabacloudStackAistudioImageDelete(d *schema.ResourceData, meta i
 		return errmsgs.WrapError(err)
 	}
 	return nil
+}
+
+// aistudioCollectionTagsParam converts a user-supplied tag list into the wire
+// shape, mapping an absent value to an explicit empty array so that dropping the
+// attribute from the configuration really clears the stored tags.
+func aistudioCollectionTagsParam(raw string) (interface{}, error) {
+	if raw == "" {
+		return []interface{}{}, nil
+	}
+	return aistudioJSONParam("use_case_list", raw)
 }
 
 // aistudioTagCodesJSON renders each backend tag as its tagCode in a JSON array,

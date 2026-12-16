@@ -11,7 +11,7 @@ description: |-
 
 Provides a single **version** inside an AI Studio image collection. The collection itself, and its collection-scoped attributes, are managed by [`alibabacloudstack_aistudio_image`](https://www.terraform.io/docs/providers/alibabacloudstack/r/aistudio_image.html).
 
-~> **NOTE:** The backend cannot modify an existing version. `UpdateCustomImage` accepts every attribute of a version and returns success, but changes none of them, and it additionally clears `component_list`. This resource therefore has **no update support**: every argument is `ForceNew`, and editing any one of them destroys the version and creates a new one.
+~> **NOTE:** The backend cannot modify an existing version. When `UpdateCustomImage` is sent with `imageVersion`/`imageVersionId` it takes its version branch, which accepts every attribute of a version, returns success, changes none of them, and additionally clears `component_list` - even though the same action does persist changes when those two keys are omitted, as `alibabacloudstack_aistudio_image` relies on. This resource therefore has **no update support**: every argument is `ForceNew`, and editing any one of them destroys the version and creates a new one.
 
 ~> **NOTE:** `component_list` is stored per image collection and only accepts component names the collection already knows. A name that has never been registered is dropped silently, and the backend may return the accepted names in a different order than submitted. Terraform sorts them before writing to state.
 

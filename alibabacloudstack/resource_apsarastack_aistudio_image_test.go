@@ -10,6 +10,7 @@ import (
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/errmsgs"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )
 
 func init() {
@@ -167,6 +168,114 @@ func TestAccAlibabacloudStackAistudioImage_acr(t *testing.T) {
 						"use_case_list":         `["inference","training"]`,
 						"gpu_manufacturer_list": `["NVIDIA"]`,
 					}),
+				),
+			},
+			{
+				ResourceName:      resourceId,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+// Asserting the new values alone cannot detect a regression back to ForceNew:
+// a recreated collection settles the same values too, hence checkSameId below.
+func TestAccAlibabacloudStackAistudioImage_update(t *testing.T) {
+	rand := getAccTestRandInt(10000, 99999)
+	name := fmt.Sprintf("tf-testacc-aistudio-image-up-%d", rand)
+	renamed := fmt.Sprintf("tf-testacc-aistudio-image-upd-%d", rand)
+	var v map[string]interface{}
+	resourceId := "alibabacloudstack_aistudio_image.default"
+	ra := resourceAttrInit(resourceId, aistudioImageBasicMap)
+	serviceFunc := func() interface{} {
+		return &AistudioService{testAccProvider.Meta().(*connectivity.AlibabacloudStackClient)}
+	}
+	rc := resourceCheckInitWithDescribeMethod(resourceId, &v, serviceFunc, "DescribeAistudioImage")
+	rac := resourceAttrCheckInit(rc, ra)
+	testAccCheck := rac.resourceAttrMapUpdateSet()
+	testAccConfig := resourceTestAccConfigFunc(resourceId, name, aistudioImageBasicdependence)
+
+	var createdId string
+	recordId := resource.TestCheckFunc(func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[resourceId]
+		if !ok {
+			return fmt.Errorf("aistudio image %s missing from state", resourceId)
+		}
+		createdId = rs.Primary.ID
+		return nil
+	})
+	checkSameId := resource.TestCheckFunc(func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[resourceId]
+		if !ok {
+			return fmt.Errorf("aistudio image %s missing from state", resourceId)
+		}
+		if createdId == "" {
+			return fmt.Errorf("collection id was never recorded in the first step")
+		}
+		if rs.Primary.ID != createdId {
+			return fmt.Errorf("aistudio image got recreated on update: %s -> %s", createdId, rs.Primary.ID)
+		}
+		return nil
+	})
+
+	ResourceTest(t, resource.TestCase{
+		PreCheck: func() {
+			testAccPreCheck(t, resourceId)
+		},
+		IDRefreshName: resourceId,
+		Providers:     testAccProviders,
+		CheckDestroy:  rac.checkResourceDestroy(),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"image_name":    name,
+					"image_desc":    "before update",
+					"frame_work":    1,
+					"use_case_list": TfRawString(`jsonencode(["inference"])`),
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"image_name":          name,
+						"image_desc":          "before update",
+						"frame_work":          "1",
+						"use_case_list":       `["inference"]`,
+						"image_version_count": "0",
+					}),
+					recordId,
+				),
+			},
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"image_name":    renamed,
+					"image_desc":    "after update",
+					"frame_work":    1,
+					"use_case_list": TfRawString(`jsonencode(["inference","training"])`),
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"image_name":          renamed,
+						"image_desc":          "after update",
+						"frame_work":          "1",
+						"use_case_list":       `["inference","training"]`,
+						"image_version_count": "0",
+					}),
+					checkSameId,
+				),
+			},
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"use_case_list": REMOVEKEY,
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"image_name":          renamed,
+						"image_desc":          "after update",
+						"frame_work":          "1",
+						"use_case_list":       "",
+						"image_version_count": "0",
+					}),
+					checkSameId,
 				),
 			},
 			{
