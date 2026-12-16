@@ -63,6 +63,65 @@ func TestAccAlibabacloudStackAistudioCodeRepo_basic(t *testing.T) {
 	})
 }
 
+// TestAccAlibabacloudStackAistudioCodeRepo_storagePath validates the
+// storage_path field which is Optional and ForceNew.
+func TestAccAlibabacloudStackAistudioCodeRepo_storagePath(t *testing.T) {
+	rand := getAccTestRandInt(10000, 99999)
+	name := fmt.Sprintf("tf-testacc-aistudio-coderepo-storage-%d", rand)
+	var v map[string]interface{}
+	resourceId := "alibabacloudstack_aistudio_code_repo.default"
+	ra := resourceAttrInit(resourceId, aistudioCodeRepoBasicMap)
+	serviceFunc := func() interface{} {
+		return &AistudioService{testAccProvider.Meta().(*connectivity.AlibabacloudStackClient)}
+	}
+	rc := resourceCheckInitWithDescribeMethod(resourceId, &v, serviceFunc, "DescribeAistudioCodeRepo")
+	rac := resourceAttrCheckInit(rc, ra)
+	testAccCheck := rac.resourceAttrMapUpdateSet()
+	testAccConfig := resourceTestAccConfigFunc(resourceId, name, aistudioCodeRepoBasicdependence)
+
+	ResourceTest(t, resource.TestCase{
+		PreCheck: func() {
+			testAccPreCheck(t, resourceId)
+		},
+		IDRefreshName: resourceId,
+		Providers:     testAccProviders,
+		CheckDestroy:  rac.checkResourceDestroy(),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"code_repo_name":   name,
+					"code_repo_path":   "https://github.com/example/repo.git",
+					"code_repo_source": "0",
+					"description":      "test storage_path field",
+					"data_source":      "0",
+					"storage_path":     "/mnt/storage/code-repo",
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"code_repo_name":   name,
+						"code_repo_path":   "https://github.com/example/repo.git",
+						"code_repo_source": "0",
+						"description":      "test storage_path field",
+						"data_source":      "0",
+						"storage_path":     "/mnt/storage/code-repo",
+					}),
+				),
+			},
+			{
+				ResourceName:      resourceId,
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateVerifyIgnore: []string{
+					"use_case_list",
+					"storage_path",
+					"code_repo_source",
+					"code_repo_type",
+				},
+			},
+		},
+	})
+}
+
 // TestAccAlibabacloudStackAistudioCodeRepo_update validates the update
 // behaviour of all mutable fields (description and use_case_list).
 func TestAccAlibabacloudStackAistudioCodeRepo_update(t *testing.T) {
@@ -164,6 +223,17 @@ func TestAccAlibabacloudStackAistudioCodeRepo_update(t *testing.T) {
 					}),
 				),
 			},
+			{
+				ResourceName:      resourceId,
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateVerifyIgnore: []string{
+					"use_case_list",
+					"storage_path",
+					"code_repo_source",
+					"code_repo_type",
+				},
+			},
 		},
 	})
 }
@@ -244,6 +314,17 @@ func TestAccAlibabacloudStackAistudioCodeRepo_updateUseCaseListEmpty(t *testing.
 					}),
 				),
 			},
+			{
+				ResourceName:      resourceId,
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateVerifyIgnore: []string{
+					"use_case_list",
+					"storage_path",
+					"code_repo_source",
+					"code_repo_type",
+				},
+			},
 		},
 	})
 }
@@ -312,6 +393,7 @@ func TestAccAlibabacloudStackAistudioCodeRepo_updateDescription(t *testing.T) {
 					"code_repo_name":   name,
 					"code_repo_path":   "https://github.com/example/repo.git",
 					"code_repo_source": "0",
+					"description":      "",
 					"data_source":      "0",
 				}),
 				Check: resource.ComposeTestCheckFunc(
@@ -319,8 +401,20 @@ func TestAccAlibabacloudStackAistudioCodeRepo_updateDescription(t *testing.T) {
 						"code_repo_name":   name,
 						"code_repo_path":   "https://github.com/example/repo.git",
 						"code_repo_source": "0",
+						"description":      "",
 					}),
 				),
+			},
+			{
+				ResourceName:      resourceId,
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateVerifyIgnore: []string{
+					"use_case_list",
+					"storage_path",
+					"code_repo_source",
+					"code_repo_type",
+				},
 			},
 		},
 	})
