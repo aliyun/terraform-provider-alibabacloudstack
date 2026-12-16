@@ -810,6 +810,23 @@ func resourceAlibabacloudStackPolardbInstanceRead(d *schema.ResourceData, meta i
 	}
 	d.Set("monitoring_period", period)
 	d.Set("security_ips", ips)
+	if groupName, ok := d.GetOk("db_cluster_security_group_name"); ok && groupName.(string) != "" {
+		resp, err := PolardbService.DescribeDBSecurityIps(d.Id())
+		if err == nil {
+			found := false
+			for _, ipArray := range resp.Items.DBInstanceIPArray {
+				if ipArray.DBInstanceIPArrayName == groupName.(string) {
+					found = true
+					break
+				}
+			}
+			if found {
+				d.Set("db_cluster_security_group_name", groupName.(string))
+			} else {
+				d.Set("db_cluster_security_group_name", "")
+			}
+		}
+	}
 	d.Set("cpu_type", instance.Items.DBInstanceAttribute[0].CpuType)
 	d.Set("security_ip_mode", instance.Items.DBInstanceAttribute[0].SecurityIPMode)
 	d.Set("engine", instance.Items.DBInstanceAttribute[0].Engine)
