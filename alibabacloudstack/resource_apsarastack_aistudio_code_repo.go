@@ -79,8 +79,7 @@ func resourceAlibabacloudStackAistudioCodeRepo() *schema.Resource {
 		},
 		"code_repo_type": {
 			Type:     schema.TypeString,
-			Required: true,
-			ForceNew: true,
+			Computed: true,
 		},
 		"shared": {
 			Type:     schema.TypeString,

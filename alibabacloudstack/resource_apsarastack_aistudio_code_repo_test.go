@@ -34,7 +34,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_basic(t *testing.T) {
 				Config: testAccConfig(map[string]interface{}{
 					"code_repo_name":   name,
 					"code_repo_path":   "https://github.com/example/repo.git",
-					"code_repo_type":   "1",
 					"code_repo_source": "0",
 					"description":      "test code repo created by terraform",
 					"data_source":      "0",
@@ -43,7 +42,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_basic(t *testing.T) {
 					testAccCheck(map[string]string{
 						"code_repo_name":   name,
 						"code_repo_path":   "https://github.com/example/repo.git",
-						"code_repo_type":   "1",
 						"code_repo_source": "0",
 						"description":      "test code repo created by terraform",
 						"data_source":      "0",
@@ -58,6 +56,7 @@ func TestAccAlibabacloudStackAistudioCodeRepo_basic(t *testing.T) {
 					"use_case_list",
 					"storage_path",
 					"code_repo_source",
+					"code_repo_type",
 				},
 			},
 		},
@@ -92,7 +91,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_update(t *testing.T) {
 				Config: testAccConfig(map[string]interface{}{
 					"code_repo_name":   name,
 					"code_repo_path":   "https://github.com/example/repo.git",
-					"code_repo_type":   "1",
 					"code_repo_source": "0",
 					"description":      "initial description",
 					"data_source":      "0",
@@ -102,7 +100,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_update(t *testing.T) {
 					testAccCheck(map[string]string{
 						"code_repo_name":   name,
 						"code_repo_path":   "https://github.com/example/repo.git",
-						"code_repo_type":   "1",
 						"code_repo_source": "0",
 						"description":      "initial description",
 						"data_source":      "0",
@@ -114,7 +111,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_update(t *testing.T) {
 				Config: testAccConfig(map[string]interface{}{
 					"code_repo_name":   name,
 					"code_repo_path":   "https://github.com/example/repo.git",
-					"code_repo_type":   "1",
 					"code_repo_source": "0",
 					"description":      "updated description",
 					"data_source":      "0",
@@ -124,7 +120,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_update(t *testing.T) {
 					testAccCheck(map[string]string{
 						"code_repo_name":   name,
 						"code_repo_path":   "https://github.com/example/repo.git",
-						"code_repo_type":   "1",
 						"code_repo_source": "0",
 						"description":      "updated description",
 						"use_case_list":    `["training"]`,
@@ -135,7 +130,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_update(t *testing.T) {
 				Config: testAccConfig(map[string]interface{}{
 					"code_repo_name":   name,
 					"code_repo_path":   "https://github.com/example/repo.git",
-					"code_repo_type":   "1",
 					"code_repo_source": "0",
 					"description":      "updated description",
 					"data_source":      "0",
@@ -145,7 +139,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_update(t *testing.T) {
 					testAccCheck(map[string]string{
 						"code_repo_name":   name,
 						"code_repo_path":   "https://github.com/example/repo.git",
-						"code_repo_type":   "1",
 						"code_repo_source": "0",
 						"description":      "updated description",
 						"use_case_list":    `["training","inference"]`,
@@ -156,7 +149,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_update(t *testing.T) {
 				Config: testAccConfig(map[string]interface{}{
 					"code_repo_name":   name,
 					"code_repo_path":   "https://github.com/example/repo.git",
-					"code_repo_type":   "1",
 					"code_repo_source": "0",
 					"description":      "final description",
 					"data_source":      "0",
@@ -166,7 +158,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_update(t *testing.T) {
 					testAccCheck(map[string]string{
 						"code_repo_name":   name,
 						"code_repo_path":   "https://github.com/example/repo.git",
-						"code_repo_type":   "1",
 						"code_repo_source": "0",
 						"description":      "final description",
 						"use_case_list":    `["inference"]`,
@@ -205,7 +196,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_updateUseCaseListEmpty(t *testing.
 				Config: testAccConfig(map[string]interface{}{
 					"code_repo_name":   name,
 					"code_repo_path":   "https://github.com/example/repo.git",
-					"code_repo_type":   "1",
 					"code_repo_source": "0",
 					"description":      "test use_case_list empty transition",
 					"data_source":      "0",
@@ -214,7 +204,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_updateUseCaseListEmpty(t *testing.
 					testAccCheck(map[string]string{
 						"code_repo_name":   name,
 						"code_repo_path":   "https://github.com/example/repo.git",
-						"code_repo_type":   "1",
 						"code_repo_source": "0",
 						"description":      "test use_case_list empty transition",
 						"data_source":      "0",
@@ -225,7 +214,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_updateUseCaseListEmpty(t *testing.
 				Config: testAccConfig(map[string]interface{}{
 					"code_repo_name":   name,
 					"code_repo_path":   "https://github.com/example/repo.git",
-					"code_repo_type":   "1",
 					"code_repo_source": "0",
 					"description":      "test use_case_list empty transition",
 					"data_source":      "0",
@@ -235,7 +223,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_updateUseCaseListEmpty(t *testing.
 					testAccCheck(map[string]string{
 						"code_repo_name":   name,
 						"code_repo_path":   "https://github.com/example/repo.git",
-						"code_repo_type":   "1",
 						"code_repo_source": "0",
 						"use_case_list":    `["training"]`,
 					}),
@@ -245,7 +232,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_updateUseCaseListEmpty(t *testing.
 				Config: testAccConfig(map[string]interface{}{
 					"code_repo_name":   name,
 					"code_repo_path":   "https://github.com/example/repo.git",
-					"code_repo_type":   "1",
 					"code_repo_source": "0",
 					"description":      "test use_case_list empty transition",
 					"data_source":      "0",
@@ -254,7 +240,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_updateUseCaseListEmpty(t *testing.
 					testAccCheck(map[string]string{
 						"code_repo_name":   name,
 						"code_repo_path":   "https://github.com/example/repo.git",
-						"code_repo_type":   "1",
 						"code_repo_source": "0",
 					}),
 				),
@@ -291,7 +276,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_updateDescription(t *testing.T) {
 				Config: testAccConfig(map[string]interface{}{
 					"code_repo_name":   name,
 					"code_repo_path":   "https://github.com/example/repo.git",
-					"code_repo_type":   "1",
 					"code_repo_source": "0",
 					"description":      "before update",
 					"data_source":      "0",
@@ -300,7 +284,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_updateDescription(t *testing.T) {
 					testAccCheck(map[string]string{
 						"code_repo_name":   name,
 						"code_repo_path":   "https://github.com/example/repo.git",
-						"code_repo_type":   "1",
 						"code_repo_source": "0",
 						"description":      "before update",
 						"data_source":      "0",
@@ -311,7 +294,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_updateDescription(t *testing.T) {
 				Config: testAccConfig(map[string]interface{}{
 					"code_repo_name":   name,
 					"code_repo_path":   "https://github.com/example/repo.git",
-					"code_repo_type":   "1",
 					"code_repo_source": "0",
 					"description":      "after update",
 					"data_source":      "0",
@@ -320,7 +302,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_updateDescription(t *testing.T) {
 					testAccCheck(map[string]string{
 						"code_repo_name":   name,
 						"code_repo_path":   "https://github.com/example/repo.git",
-						"code_repo_type":   "1",
 						"code_repo_source": "0",
 						"description":      "after update",
 					}),
@@ -330,7 +311,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_updateDescription(t *testing.T) {
 				Config: testAccConfig(map[string]interface{}{
 					"code_repo_name":   name,
 					"code_repo_path":   "https://github.com/example/repo.git",
-					"code_repo_type":   "1",
 					"code_repo_source": "0",
 					"data_source":      "0",
 				}),
@@ -338,7 +318,6 @@ func TestAccAlibabacloudStackAistudioCodeRepo_updateDescription(t *testing.T) {
 					testAccCheck(map[string]string{
 						"code_repo_name":   name,
 						"code_repo_path":   "https://github.com/example/repo.git",
-						"code_repo_type":   "1",
 						"code_repo_source": "0",
 					}),
 				),

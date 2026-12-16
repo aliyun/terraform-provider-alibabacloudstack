@@ -17,7 +17,6 @@ Provides a list of Aistudio CodeRepos.
 resource "alibabacloudstack_aistudio_code_repo" "default" {
   code_repo_name   = "my-code-repo"
   code_repo_path   = "https://github.com/example/repo.git"
-  code_repo_type   = "1"
   code_repo_source = "0"
   description      = "test code repo for datasource"
   data_source      = "0"
@@ -49,7 +48,7 @@ The following attributes are exported:
   * `code_repo_name` - The name of the code repo.
   * `description` - The description of the code repo.
   * `code_repo_path` - The storage path of the code repo.
-  * `code_repo_size` - The size of the code repo.
-  * `code_repo_type` - The type of the code repo.
-  * `code_repo_source` - The source type of the code repo.
-  * `shared` - The share status.
+  * `code_repo_size` - The size of the code repo. **Note:** The current API version does not return this field.
+  * `code_repo_type` - The type of the code repo. **Note:** The current API version does not return this field.
+  * `code_repo_source` - The source type of the code repo. **Note:** The current API version does not return this field.
+  * `shared` - The share status. **Note:** The current API version does not return this field.

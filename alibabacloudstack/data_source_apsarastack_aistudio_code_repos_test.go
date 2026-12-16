@@ -26,7 +26,35 @@ func TestAccAlibabacloudStackAistudioCodeReposDataSource_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(resourceId, "code_repos.#"),
 					resource.TestCheckResourceAttrSet(resourceId, "code_repos.0.code_repo_id"),
 					resource.TestCheckResourceAttrSet(resourceId, "code_repos.0.code_repo_name"),
-					resource.TestCheckResourceAttrSet(resourceId, "code_repos.0.code_repo_type"),
+				),
+			},
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"code_repo_id": "${alibabacloudstack_aistudio_code_repo.default.id}",
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrSet(resourceId, "ids.#"),
+					resource.TestCheckResourceAttrSet(resourceId, "code_repos.#"),
+					resource.TestCheckResourceAttr(resourceId, "code_repos.0.code_repo_name", name),
+				),
+			},
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"code_repo_name": name,
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrSet(resourceId, "ids.#"),
+					resource.TestCheckResourceAttrSet(resourceId, "code_repos.#"),
+					resource.TestCheckResourceAttr(resourceId, "code_repos.0.code_repo_name", name),
+				),
+			},
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"code_repo_type": "1",
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrSet(resourceId, "ids.#"),
+					resource.TestCheckResourceAttrSet(resourceId, "code_repos.#"),
 				),
 			},
 		},
@@ -71,10 +99,13 @@ func TestAccAlibabacloudStackAistudioCodeReposDataSource_ids(t *testing.T) {
 		Providers: testAccProviders,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccConfig(map[string]interface{}{}),
+				Config: testAccConfig(map[string]interface{}{
+					"ids": []string{"${alibabacloudstack_aistudio_code_repo.default.id}"},
+				}),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(resourceId, "ids.#"),
 					resource.TestCheckResourceAttrSet(resourceId, "code_repos.#"),
+					resource.TestCheckResourceAttr(resourceId, "code_repos.0.code_repo_name", name),
 				),
 			},
 		},
@@ -90,7 +121,6 @@ variable "name" {
 resource "alibabacloudstack_aistudio_code_repo" "default" {
 	code_repo_name   = var.name
 	code_repo_path   = "https://github.com/example/repo.git"
-	code_repo_type   = "1"
 	code_repo_source = "0"
 	description      = "test code repo for datasource"
 	data_source      = "0"
