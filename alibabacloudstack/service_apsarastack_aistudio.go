@@ -55,17 +55,6 @@ func aistudioJSONParam(name, configured string) (interface{}, error) {
 	return value, nil
 }
 
-// aistudioStringField renders an Aistudio response field as a Terraform string.
-// fmt.Sprint turns an absent key into the literal "<nil>", which would land in
-// the state for the fields this API version does not return.
-func aistudioStringField(object map[string]interface{}, key string) string {
-	value, ok := object[key]
-	if !ok || value == nil {
-		return ""
-	}
-	return fmt.Sprint(value)
-}
-
 // aistudioJSONEquivalent reports whether two JSON documents carry the same
 // value, ignoring key order and insignificant whitespace.
 func aistudioJSONEquivalent(oldValue, newValue string) bool {
