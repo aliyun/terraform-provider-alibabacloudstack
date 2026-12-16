@@ -857,51 +857,29 @@ func resourceAlibabacloudStackPolardbInstanceRead(d *schema.ResourceData, meta i
 		return errmsgs.WrapError(err)
 	}
 
-	if _, ok := d.GetOk("security_groups"); ok {
-		var groups []map[string]interface{}
-		var defaultIps []string
-		for _, ipArray := range resp.Items.DBInstanceIPArray {
-			if ipArray.DBInstanceIPArrayAttribute == "hidden" {
-				continue
-			}
-			ipsList := []string{}
-			for _, ip := range strings.Split(ipArray.SecurityIPList, COMMA_SEPARATED) {
-				if ip != "" {
-					ipsList = append(ipsList, ip)
-				}
-			}
-			group := map[string]interface{}{
-				"group_name":   ipArray.DBInstanceIPArrayName,
-				"security_ips": ipsList,
-			}
-			groups = append(groups, group)
-			if ipArray.DBInstanceIPArrayName == "default" {
-				defaultIps = ipsList
-			}
+	var groups []map[string]interface{}
+	var defaultIps []string
+	for _, ipArray := range resp.Items.DBInstanceIPArray {
+		if ipArray.DBInstanceIPArrayAttribute == "hidden" {
+			continue
 		}
-		d.Set("security_groups", groups)
-		d.Set("security_ips", defaultIps)
-	} else {
-		var ips, separator string
-		for _, ipArray := range resp.Items.DBInstanceIPArray {
-			if ipArray.DBInstanceIPArrayAttribute == "hidden" {
-				continue
-			}
-			ips += separator + ipArray.SecurityIPList
-			separator = COMMA_SEPARATED
-		}
-		ipsMap := make(map[string]string)
-		for _, ip := range strings.Split(ips, COMMA_SEPARATED) {
+		ipsList := []string{}
+		for _, ip := range strings.Split(ipArray.SecurityIPList, COMMA_SEPARATED) {
 			if ip != "" {
-				ipsMap[ip] = ip
+				ipsList = append(ipsList, ip)
 			}
 		}
-		var finalIps []string
-		for key := range ipsMap {
-			finalIps = append(finalIps, key)
+		group := map[string]interface{}{
+			"group_name":   ipArray.DBInstanceIPArrayName,
+			"security_ips": ipsList,
 		}
-		d.Set("security_ips", finalIps)
+		groups = append(groups, group)
+		if ipArray.DBInstanceIPArrayName == "default" {
+			defaultIps = ipsList
+		}
 	}
+	d.Set("security_groups", groups)
+	d.Set("security_ips", defaultIps)
 
 	tags, err := PolardbService.describeTags(d)
 	if err != nil {
