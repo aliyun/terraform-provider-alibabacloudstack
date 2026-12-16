@@ -13,7 +13,7 @@ Provides a single **version** inside an AI Studio image collection. The collecti
 
 ~> **NOTE:** The backend cannot modify an existing version. When `UpdateCustomImage` is sent with `imageVersion`/`imageVersionId` it takes its version branch, which accepts every attribute of a version, returns success, changes none of them, and additionally clears `component_list` - even though the same action does persist changes when those two keys are omitted, as `alibabacloudstack_aistudio_image` relies on. This resource therefore has **no update support**: every argument is `ForceNew`, and editing any one of them destroys the version and creates a new one.
 
-~> **NOTE:** `component_list` is stored per image collection and only accepts component names the collection already knows. A name that has never been registered is dropped silently, and the backend may return the accepted names in a different order than submitted. Terraform sorts them before writing to state.
+~> **NOTE:** `component_list` is version-scoped: `ListImages` returns no `componentList` key at all, while `ListImageVersions` reports it per version. Entries must be plain strings - the ASCM console collects a component name together with a component version, but sending objects makes the backend fail with `Cannot deserialize value of type java.util.ArrayList<Object> from Object value`. Any name is accepted when the version is created, and the backend may return the accepted names in a different order than submitted, so Terraform sorts them before writing to state.
 
 ## Example Usage
 
@@ -44,7 +44,7 @@ resource "alibabacloudstack_aistudio_image_version" "example" {
 * `image_repo_tag` - (Required, ForceNew) The repository tag of the image.
 * `image_address` - (Required, ForceNew) The full registry address of the image.
 * `image_size` - (Optional, ForceNew) The size of the image.
-* `component_list` - (Optional, ForceNew) A JSON array of component names, for example `["component-a"]`.
+* `component_list` - (Optional, ForceNew) A JSON array of component names, for example `["component-a"]`. Objects carrying a name and a version are rejected by the backend.
 
 ## Attributes Reference
 
