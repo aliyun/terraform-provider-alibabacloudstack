@@ -349,16 +349,25 @@ const kmsDescribeConcurrency = 10
 // Keys reported as gone are dropped from the result, matching what a listing without
 // them used to yield; any other failure aborts the whole call.
 //
+// tolerateInvalidParameter widens that drop to InvalidParameter, which this KMS
+// gateway answers for an unknown KeyId when it is queried directly instead of
+// through ListKeys. Callers pass it only for ids taken straight from configuration:
+// on a listed key the same code means a real bad request, and swallowing it would
+// hide a provider bug behind an empty data source result.
+//
 // Both gateways fan out under a bounded worker pool: a serial loop over a few dozen keys
 // costs minutes per refresh, and one POP DescribeKey alone takes about 6s.
 // remove in 3.21.0 when all nodes have KMS POP gateway deployed and legacy path is removed.
-func (s *KmsService) DescribeKmsKeysForList(ids []string) ([]kms.KeyMetadata, error) {
+func (s *KmsService) DescribeKmsKeysForList(ids []string, tolerateInvalidParameter bool) ([]kms.KeyMetadata, error) {
 	objects := make([]kms.KeyMetadata, len(ids))
 	found := make([]bool, len(ids))
 	describe := func(i int, id string) error {
 		object, err := s.DescribeKmsKeyForList(id)
 		if err != nil {
 			if errmsgs.NotFoundError(err) {
+				return nil
+			}
+			if tolerateInvalidParameter && errmsgs.IsExpectedErrors(err, "InvalidParameter") {
 				return nil
 			}
 			return err
