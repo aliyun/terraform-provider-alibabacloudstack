@@ -220,11 +220,6 @@ func resourceAlibabacloudStackPolardbInstance() *schema.Resource {
 				Optional:      true,
 				ConflictsWith: []string{"security_groups"},
 			},
-			"db_cluster_security_group_name": {
-				Type:       schema.TypeString,
-				Optional:   true,
-				Deprecated: "This field is deprecated since the current version and will be removed in v3.20. Use `security_groups` instead.",
-			},
 			"security_groups": {
 				Type:          schema.TypeSet,
 				Optional:      true,
@@ -569,7 +564,6 @@ func resourceAlibabacloudStackPolardbInstanceCreate(d *schema.ResourceData, meta
 			}
 		}
 	}
-	// Deprecated: db_cluster_security_group_name logic removed, use security_groups instead
 	return nil
 }
 
@@ -809,17 +803,6 @@ func resourceAlibabacloudStackPolardbInstanceUpdate(d *schema.ResourceData, meta
 		if ipstr == "" {
 			ipstr = LOCAL_HOST_IP
 		}
-		// Deprecated: db_cluster_security_group_name logic removed, use security_groups instead
-		/*
-			groupName := d.Get("db_cluster_security_group_name").(string)
-			modifyMode := ""
-			if d.HasChange("db_cluster_security_group_name") && groupName != "" {
-				modifyMode = "Append"
-			}
-			if err := PolardbService.ModifyDBSecurityIps(d, client, ipstr, groupName, modifyMode); err != nil {
-				return errmsgs.WrapError(err)
-			}
-		*/
 		if err := PolardbService.ModifyDBSecurityIps(d, client, ipstr, "", ""); err != nil {
 			return errmsgs.WrapError(err)
 		}
@@ -918,23 +901,6 @@ func resourceAlibabacloudStackPolardbInstanceRead(d *schema.ResourceData, meta i
 			finalIps = append(finalIps, key)
 		}
 		d.Set("security_ips", finalIps)
-		// Deprecated: db_cluster_security_group_name read logic removed, use security_groups instead
-		/*
-			if groupName, ok := d.GetOk("db_cluster_security_group_name"); ok && groupName.(string) != "" {
-				found := false
-				for _, ipArray := range resp.Items.DBInstanceIPArray {
-					if ipArray.DBInstanceIPArrayName == groupName.(string) {
-						found = true
-						break
-					}
-				}
-				if found {
-					d.Set("db_cluster_security_group_name", groupName.(string))
-				} else {
-					d.Set("db_cluster_security_group_name", "")
-				}
-			}
-		*/
 	}
 
 	tags, err := PolardbService.describeTags(d)

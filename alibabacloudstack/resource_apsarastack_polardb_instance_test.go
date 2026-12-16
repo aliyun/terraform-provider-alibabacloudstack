@@ -42,7 +42,7 @@ func TestAccAlibabacloudStackPolardbInstanceMysql(t *testing.T) {
 				Config: testAccConfig(map[string]interface{}{
 					"cpu_type":                 "${local.polardb_instance_type_0.cpu_type}",
 					"engine":                   "${local.polardb_instance_type_0.engine}",
-					"engine_version":           "8.0",
+					"engine_version":           "${local.polardb_instance_type_0.engine_version}",
 					"db_instance_class":        "${local.polardb_instance_type_0.id}",
 					"db_instance_storage":      "${local.polardb_instance_type_0.storage_min}",
 					"zone_id":                  "${data.alibabacloudstack_zones.default.zones[0].id}",
@@ -77,7 +77,7 @@ func TestAccAlibabacloudStackPolardbInstanceMysql(t *testing.T) {
 				ResourceName:            resourceId,
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"force_restart", "encryption", "period", "auto_renew", "param_group_id", "db_cluster_security_group_name", "security_groups"},
+				ImportStateVerifyIgnore: []string{"force_restart", "encryption", "period", "auto_renew", "param_group_id"},
 			},
 			{
 				Config: testAccConfig(map[string]interface{}{
@@ -193,7 +193,7 @@ func TestAccAlibabacloudStackPolardbInstanceMysql80Only(t *testing.T) {
 				Config: testAccConfig(map[string]interface{}{
 					"cpu_type":                 "${local.polardb_instance_type_0.cpu_type}",
 					"engine":                   "${local.polardb_instance_type_0.engine}",
-					"engine_version":           "8.0",
+					"engine_version":           "${local.polardb_instance_type_0.engine_version}",
 					"db_instance_class":        "${local.polardb_instance_type_0.id}",
 					"db_instance_storage":      "${local.polardb_instance_type_0.storage_min}",
 					"zone_id":                  "${data.alibabacloudstack_zones.default.zones[0].id}",
@@ -242,7 +242,7 @@ func TestAccAlibabacloudStackPolardbInstanceSecurityGroups(t *testing.T) {
 				Config: testAccConfig(map[string]interface{}{
 					"cpu_type":                 "${local.polardb_instance_type_0.cpu_type}",
 					"engine":                   "${local.polardb_instance_type_0.engine}",
-					"engine_version":           "8.0",
+					"engine_version":           "${local.polardb_instance_type_0.engine_version}",
 					"db_instance_class":        "${local.polardb_instance_type_0.id}",
 					"db_instance_storage":      "${local.polardb_instance_type_0.storage_min}",
 					"zone_id":                  "${data.alibabacloudstack_zones.default.zones[0].id}",
@@ -298,7 +298,7 @@ func TestAccAlibabacloudStackPolardbInstanceSecurityGroups(t *testing.T) {
 				ResourceName:            resourceId,
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"force_restart", "encryption", "period", "auto_renew", "param_group_id", "db_cluster_security_group_name", "security_groups"},
+				ImportStateVerifyIgnore: []string{"force_restart", "encryption", "period", "auto_renew", "param_group_id"},
 			},
 		},
 	})
