@@ -256,13 +256,13 @@ func TestAccAlibabacloudStackPolardbInstanceSecurityGroups(t *testing.T) {
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
-						"engine":                     "MySQL",
-						"instance_name":              name,
-						"db_instance_class":          CHECKSET,
-						"db_instance_storage":        CHECKSET,
-						"security_groups.#":          "2",
-						"security_groups.0.group_name":   "default",
-						"security_groups.1.group_name":   "testgroup",
+						"engine":                       "MySQL",
+						"instance_name":                name,
+						"db_instance_class":            CHECKSET,
+						"db_instance_storage":          CHECKSET,
+						"security_groups.#":            "2",
+						"security_groups.0.group_name": "default",
+						"security_groups.1.group_name": "testgroup",
 					}),
 				),
 			},
@@ -275,7 +275,7 @@ func TestAccAlibabacloudStackPolardbInstanceSecurityGroups(t *testing.T) {
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
-						"security_groups.#":              "2",
+						"security_groups.#":                "2",
 						"security_groups.1.security_ips.#": "2",
 					}),
 				),
@@ -288,8 +288,8 @@ func TestAccAlibabacloudStackPolardbInstanceSecurityGroups(t *testing.T) {
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
-						"security_groups.#":              "1",
-						"security_groups.1.group_name":   "#REMOVEKEY",
+						"security_groups.#":                "1",
+						"security_groups.1.group_name":     "#REMOVEKEY",
 						"security_groups.1.security_ips.#": "#REMOVEKEY",
 					}),
 				),
