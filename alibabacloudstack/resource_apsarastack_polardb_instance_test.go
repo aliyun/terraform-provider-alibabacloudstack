@@ -288,7 +288,9 @@ func TestAccAlibabacloudStackPolardbInstanceSecurityGroups(t *testing.T) {
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
-						"security_groups.#": "1",
+						"security_groups.#":              "1",
+						"security_groups.1.group_name":   "#REMOVEKEY",
+						"security_groups.1.security_ips.#": "#REMOVEKEY",
 					}),
 				),
 			},
