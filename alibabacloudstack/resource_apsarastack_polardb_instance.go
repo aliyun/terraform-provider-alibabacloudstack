@@ -218,6 +218,10 @@ func resourceAlibabacloudStackPolardbInstance() *schema.Resource {
 				Computed: true,
 				Optional: true,
 			},
+			"db_cluster_security_group_name": {
+				Type:     schema.TypeString,
+				Optional: true,
+			},
 			"security_ip_mode": {
 				Type:         schema.TypeString,
 				ValidateFunc: validation.StringInSlice([]string{NormalMode, SafetyMode}, false),
@@ -522,6 +526,16 @@ func resourceAlibabacloudStackPolardbInstanceCreate(d *schema.ResourceData, meta
 		}
 		log.Print("enabled SSL")
 	}
+	if groupName := d.Get("db_cluster_security_group_name").(string); groupName != "" {
+		ipList := expandStringList(d.Get("security_ips").(*schema.Set).List())
+		ipstr := strings.Join(ipList[:], COMMA_SEPARATED)
+		if ipstr == "" {
+			ipstr = LOCAL_HOST_IP
+		}
+		if err := PolardbService.ModifyDBSecurityIps(d, client, ipstr, groupName); err != nil {
+			return errmsgs.WrapError(err)
+		}
+	}
 	return nil
 }
 
@@ -708,11 +722,11 @@ func resourceAlibabacloudStackPolardbInstanceUpdate(d *schema.ResourceData, meta
 		if ipstr == "" {
 			ipstr = LOCAL_HOST_IP
 		}
-		if err := PolardbService.ModifyDBSecurityIps(d, client, ipstr); err != nil {
-			return errmsgs.WrapError(err)
-		}
 		request.QueryParams["DBInstanceId"] = d.Id()
 		request.QueryParams["SecurityIps"] = ipstr
+		if groupName := d.Get("db_cluster_security_group_name").(string); groupName != "" {
+			request.QueryParams["DBClusterSecurityGroupName"] = groupName
+		}
 		bresponse, err := client.ProcessCommonRequest(request)
 		if err != nil {
 			if bresponse == nil {
