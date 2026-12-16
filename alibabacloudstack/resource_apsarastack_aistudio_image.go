@@ -336,13 +336,11 @@ func aistudioTagCodesJSON(value interface{}) string {
 	}
 	codes := make([]string, 0, len(items))
 	for _, item := range items {
-		if tag, ok := item.(map[string]interface{}); ok {
-			if code, ok := tag["tagCode"].(string); ok && code != "" {
-				codes = append(codes, code)
-				continue
-			}
+		tag, ok := item.(map[string]interface{})
+		if !ok {
+			continue
 		}
-		if code, ok := item.(string); ok && code != "" {
+		if code, ok := tag["tagCode"].(string); ok && code != "" {
 			codes = append(codes, code)
 		}
 	}
