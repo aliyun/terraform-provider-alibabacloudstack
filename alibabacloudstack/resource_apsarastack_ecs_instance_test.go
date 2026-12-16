@@ -720,7 +720,7 @@ func TestAccAlibabacloudStackInstance_SystemDiskEncryptedAndUpdate(t *testing.T)
 					"security_groups":        []string{"${alibabacloudstack_ecs_securitygroup.default.id}"},
 					"instance_type":          "${local.default_instance_type_id}",
 					"availability_zone":      "${data.alibabacloudstack_zones.default.zones.0.id}",
-					"system_disk_category":   "cloud_essd",
+					"system_disk_category":   "cloud",
 					"instance_name":          "${var.name}",
 					"vswitch_id":             "${alibabacloudstack_vpc_vswitch.default.id}",
 					"system_disk_encrypted":  true,
