@@ -222,6 +222,23 @@ func resourceAlibabacloudStackPolardbInstance() *schema.Resource {
 				Type:     schema.TypeString,
 				Optional: true,
 			},
+			"security_groups": {
+				Type:     schema.TypeSet,
+				Optional: true,
+				Elem: &schema.Resource{
+					Schema: map[string]*schema.Schema{
+						"group_name": {
+							Type:     schema.TypeString,
+							Required: true,
+						},
+						"security_ips": {
+							Type:     schema.TypeSet,
+							Required: true,
+							Elem:     &schema.Schema{Type: schema.TypeString},
+						},
+					},
+				},
+			},
 			"security_ip_mode": {
 				Type:         schema.TypeString,
 				ValidateFunc: validation.StringInSlice([]string{NormalMode, SafetyMode}, false),
@@ -526,7 +543,25 @@ func resourceAlibabacloudStackPolardbInstanceCreate(d *schema.ResourceData, meta
 		}
 		log.Print("enabled SSL")
 	}
-	if groupName := d.Get("db_cluster_security_group_name").(string); groupName != "" {
+	if v, ok := d.GetOk("security_groups"); ok {
+		groups := v.(*schema.Set).List()
+		for _, g := range groups {
+			group := g.(map[string]interface{})
+			groupName := group["group_name"].(string)
+			ipList := expandStringList(group["security_ips"].(*schema.Set).List())
+			ipstr := strings.Join(ipList[:], COMMA_SEPARATED)
+			if ipstr == "" {
+				ipstr = LOCAL_HOST_IP
+			}
+			modifyMode := "Append"
+			if groupName == "default" {
+				modifyMode = ""
+			}
+			if err := PolardbService.ModifyDBSecurityIps(d, client, ipstr, groupName, modifyMode); err != nil {
+				return errmsgs.WrapError(err)
+			}
+		}
+	} else if groupName := d.Get("db_cluster_security_group_name").(string); groupName != "" {
 		ipList := expandStringList(d.Get("security_ips").(*schema.Set).List())
 		ipstr := strings.Join(ipList[:], COMMA_SEPARATED)
 		if ipstr == "" {
@@ -713,7 +748,61 @@ func resourceAlibabacloudStackPolardbInstanceUpdate(d *schema.ResourceData, meta
 		}
 	}
 
-	if d.HasChange("security_ips") {
+	if d.HasChange("security_groups") {
+		oldRaw, newRaw := d.GetChange("security_groups")
+		oldGroups := oldRaw.(*schema.Set).List()
+		newGroups := newRaw.(*schema.Set).List()
+
+		oldMap := make(map[string]*schema.Set)
+		for _, g := range oldGroups {
+			group := g.(map[string]interface{})
+			oldMap[group["group_name"].(string)] = group["security_ips"].(*schema.Set)
+		}
+		newMap := make(map[string]*schema.Set)
+		for _, g := range newGroups {
+			group := g.(map[string]interface{})
+			newMap[group["group_name"].(string)] = group["security_ips"].(*schema.Set)
+		}
+
+		// 删除：在旧配置中但不在新配置中（default 组不可删除）
+		for groupName := range oldMap {
+			if _, ok := newMap[groupName]; !ok {
+				if groupName == "default" {
+					continue
+				}
+				if err := PolardbService.ModifyDBSecurityIps(d, client, LOCAL_HOST_IP, groupName, "Delete"); err != nil {
+					return errmsgs.WrapError(err)
+				}
+			}
+		}
+
+		// 新增/修改
+		for groupName, newIps := range newMap {
+			ipList := expandStringList(newIps.List())
+			ipstr := strings.Join(ipList[:], COMMA_SEPARATED)
+			if ipstr == "" {
+				ipstr = LOCAL_HOST_IP
+			}
+			if oldIps, ok := oldMap[groupName]; ok {
+				// 修改已有组：IP 发生变化时覆盖
+				if !oldIps.Equal(newIps) {
+					modifyMode := ""
+					if err := PolardbService.ModifyDBSecurityIps(d, client, ipstr, groupName, modifyMode); err != nil {
+						return errmsgs.WrapError(err)
+					}
+				}
+			} else {
+				// 新增组
+				modifyMode := "Append"
+				if groupName == "default" {
+					modifyMode = ""
+				}
+				if err := PolardbService.ModifyDBSecurityIps(d, client, ipstr, groupName, modifyMode); err != nil {
+					return errmsgs.WrapError(err)
+				}
+			}
+		}
+	} else if d.HasChange("security_ips") {
 		ipList := expandStringList(d.Get("security_ips").(*schema.Set).List())
 		ipstr := strings.Join(ipList[:], COMMA_SEPARATED)
 		if ipstr == "" {
@@ -773,9 +862,69 @@ func resourceAlibabacloudStackPolardbInstanceRead(d *schema.ResourceData, meta i
 		return errmsgs.WrapError(err)
 	}
 
-	ips, err := PolardbService.GetSecurityIps(d, client)
+	resp, err := PolardbService.DescribeDBSecurityIps(d.Id())
 	if err != nil {
 		return errmsgs.WrapError(err)
+	}
+
+	if _, ok := d.GetOk("security_groups"); ok {
+		var groups []map[string]interface{}
+		var defaultIps []string
+		for _, ipArray := range resp.Items.DBInstanceIPArray {
+			if ipArray.DBInstanceIPArrayAttribute == "hidden" {
+				continue
+			}
+			ipsList := []string{}
+			for _, ip := range strings.Split(ipArray.SecurityIPList, COMMA_SEPARATED) {
+				if ip != "" {
+					ipsList = append(ipsList, ip)
+				}
+			}
+			group := map[string]interface{}{
+				"group_name":   ipArray.DBInstanceIPArrayName,
+				"security_ips": ipsList,
+			}
+			groups = append(groups, group)
+			if ipArray.DBInstanceIPArrayName == "default" {
+				defaultIps = ipsList
+			}
+		}
+		d.Set("security_groups", groups)
+		d.Set("security_ips", defaultIps)
+	} else {
+		var ips, separator string
+		for _, ipArray := range resp.Items.DBInstanceIPArray {
+			if ipArray.DBInstanceIPArrayAttribute == "hidden" {
+				continue
+			}
+			ips += separator + ipArray.SecurityIPList
+			separator = COMMA_SEPARATED
+		}
+		ipsMap := make(map[string]string)
+		for _, ip := range strings.Split(ips, COMMA_SEPARATED) {
+			if ip != "" {
+				ipsMap[ip] = ip
+			}
+		}
+		var finalIps []string
+		for key := range ipsMap {
+			finalIps = append(finalIps, key)
+		}
+		d.Set("security_ips", finalIps)
+		if groupName, ok := d.GetOk("db_cluster_security_group_name"); ok && groupName.(string) != "" {
+			found := false
+			for _, ipArray := range resp.Items.DBInstanceIPArray {
+				if ipArray.DBInstanceIPArrayName == groupName.(string) {
+					found = true
+					break
+				}
+			}
+			if found {
+				d.Set("db_cluster_security_group_name", groupName.(string))
+			} else {
+				d.Set("db_cluster_security_group_name", "")
+			}
+		}
 	}
 
 	tags, err := PolardbService.describeTags(d)
@@ -793,24 +942,6 @@ func resourceAlibabacloudStackPolardbInstanceRead(d *schema.ResourceData, meta i
 		return errmsgs.WrapError(err)
 	}
 	d.Set("monitoring_period", period)
-	d.Set("security_ips", ips)
-	if groupName, ok := d.GetOk("db_cluster_security_group_name"); ok && groupName.(string) != "" {
-		resp, err := PolardbService.DescribeDBSecurityIps(d.Id())
-		if err == nil {
-			found := false
-			for _, ipArray := range resp.Items.DBInstanceIPArray {
-				if ipArray.DBInstanceIPArrayName == groupName.(string) {
-					found = true
-					break
-				}
-			}
-			if found {
-				d.Set("db_cluster_security_group_name", groupName.(string))
-			} else {
-				d.Set("db_cluster_security_group_name", "")
-			}
-		}
-	}
 	d.Set("cpu_type", instance.Items.DBInstanceAttribute[0].CpuType)
 	d.Set("security_ip_mode", instance.Items.DBInstanceAttribute[0].SecurityIPMode)
 	d.Set("engine", instance.Items.DBInstanceAttribute[0].Engine)
