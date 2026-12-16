@@ -20,7 +20,9 @@ func TestAccAlibabacloudStackAistudioImagesDataSource_basic(t *testing.T) {
 		Providers: testAccProviders,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccConfig(map[string]interface{}{}),
+				Config: testAccConfig(map[string]interface{}{
+					"depends_on": TfRawString("[alibabacloudstack_aistudio_image.default]"),
+				}),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(resourceId, "ids.#"),
 					resource.TestCheckResourceAttrSet(resourceId, "images.#"),
