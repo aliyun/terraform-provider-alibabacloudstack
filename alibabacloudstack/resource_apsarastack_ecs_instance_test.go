@@ -20,9 +20,11 @@ import (
 func init() {
 	resource.AddTestSweepers("alibabacloudstack_instance", &resource.Sweeper{
 		Name: "alibabacloudstack_instance",
-		F: func(region string) error { return SweeperFunc(
-			sweeperEntry{fn: testSweepInstances, precise: []string{"tf-testAcc"}, broad: broadPrefixes, fatal: true},
-		) },
+		F: func(region string) error {
+			return SweeperFunc(
+				sweeperEntry{fn: testSweepInstances, precise: []string{"tf-testAcc"}, broad: broadPrefixes, fatal: true},
+			)
+		},
 	})
 }
 
@@ -32,7 +34,6 @@ func testSweepInstances(prefixes []string) error {
 		return fmt.Errorf("error getting Alibabacloudstack client: %s", err)
 	}
 	client := rawClient.(*connectivity.AlibabacloudStackClient)
-
 
 	var insts []ecs.Instance
 	req := ecs.CreateDescribeInstancesRequest()
@@ -689,6 +690,105 @@ func TestAccAlibabacloudStackInstance_ImageUpdateTags(t *testing.T) {
 	})
 }
 
+func TestAccAlibabacloudStackInstance_SystemDiskEncryptedAndUpdate(t *testing.T) {
+	var v ecs.Instance
+
+	resourceId := "alibabacloudstack_instance.default"
+	ra := resourceAttrInit(resourceId, testAccInstanceCheckMap)
+	serviceFunc := func() interface{} {
+		return &EcsService{testAccProvider.Meta().(*connectivity.AlibabacloudStackClient)}
+	}
+	rc := resourceCheckInit(resourceId, &v, serviceFunc)
+	rac := resourceAttrCheckInit(rc, ra)
+
+	rand := getAccTestRandInt(1000, 9999)
+	testAccCheck := rac.resourceAttrMapUpdateSet()
+	name := fmt.Sprintf("tf-testAcc%sEcsInstanceSystemDiskEncrypted%d", defaultRegionToTest, rand)
+	testAccConfig := resourceTestAccConfigFunc(resourceId, name, resourceInstanceSystemDiskEncryptedConfigDependence)
+
+	ResourceTest(t, resource.TestCase{
+		PreCheck: func() {
+			testAccPreCheck(t, resourceId)
+		},
+		IDRefreshName: resourceId,
+		Providers:     testAccProviders,
+		CheckDestroy:  rac.checkResourceDestroy(),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"image_id":               "${data.alibabacloudstack_images.default.images.0.id}",
+					"security_groups":        []string{"${alibabacloudstack_ecs_securitygroup.default.id}"},
+					"instance_type":          "${local.default_instance_type_id}",
+					"availability_zone":      "${data.alibabacloudstack_zones.default.zones.0.id}",
+					"system_disk_category":   "cloud_essd",
+					"instance_name":          "${var.name}",
+					"vswitch_id":             "${alibabacloudstack_vpc_vswitch.default.id}",
+					"system_disk_encrypted":  true,
+					"system_disk_kms_key_id": "${alibabacloudstack_kms_key.key.id}",
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"instance_name":          name,
+						"system_disk_encrypted":  "true",
+						"system_disk_kms_key_id": CHECKSET,
+					}),
+				),
+			},
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"instance_name": name + "_update",
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"instance_name": name + "_update",
+					}),
+				),
+			},
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"description": name + "_description",
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"description": name + "_description",
+					}),
+				),
+			},
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"host_name": "hostNameUpdate",
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"host_name": "hostNameUpdate",
+					}),
+				),
+			},
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"tags": map[string]string{
+						"foo": "foo",
+						"Bar": "Bar",
+					},
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"tags.%":   "2",
+						"tags.foo": "foo",
+						"tags.Bar": "Bar",
+					}),
+				),
+			},
+			{
+				ResourceName:            resourceId,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"security_enhancement_strategy", "user_data", "enable_ipv6", "ipv6_address_count"},
+			},
+		},
+	})
+}
+
 func resourceInstanceVpcConfigDependence(name string) string {
 	return fmt.Sprintf(`
 %s
@@ -724,6 +824,22 @@ variable "name" {
 //}
 
 `, SecurityGroupCommonTestCase, DataAlibabacloudstackImages, DataAlibabacloudstackInstanceTypes, name)
+}
+
+func resourceInstanceSystemDiskEncryptedConfigDependence(name string) string {
+	return fmt.Sprintf(`
+%s
+
+%s
+
+%s
+
+%s
+
+variable "name" {
+	default = "%s"
+}
+`, SecurityGroupCommonTestCase, DataAlibabacloudstackImages, DataAlibabacloudstackInstanceTypes, KeyCommonTestCase, name)
 }
 
 func resourceInstanceBasicConfigDependence(name string) string {
@@ -799,10 +915,12 @@ var testAccInstanceCheckMap = map[string]string{
 	"vswitch_id":                    CHECKSET,
 	"user_data":                     "I_am_user_data",
 
-	"description":      "",
-	"host_name":        CHECKSET,
-	"password":         "",
-	"system_disk_size": "40",
+	"description":            "",
+	"host_name":              CHECKSET,
+	"password":               "",
+	"system_disk_size":       "40",
+	"system_disk_encrypted":  "false",
+	"system_disk_kms_key_id": "",
 
 	"data_disks.#": NOSET,
 	//"tags.%":       NOSET,
