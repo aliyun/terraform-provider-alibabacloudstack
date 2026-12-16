@@ -40,7 +40,7 @@ func dataSourceAlibabacloudStackAistudioImages() *schema.Resource {
 			"version_state": {
 				Type:         schema.TypeString,
 				Optional:     true,
-				Default:      "with_versions",
+				Default:      "all",
 				ValidateFunc: validation.StringInSlice([]string{"with_versions", "without_versions", "all"}, false),
 			},
 			"image_id": {
