@@ -17,7 +17,6 @@ description: |-
 resource "alibabacloudstack_aistudio_code_repo" "default" {
   code_repo_name   = "my-code-repo"
   code_repo_path   = "https://github.com/example/repo.git"
-  code_repo_type   = "1"
   code_repo_source = "0"
   description      = "test code repo for datasource"
   data_source      = "0"
@@ -49,7 +48,7 @@ data "alibabacloudstack_aistudio_code_repos" "default" {
   * `code_repo_name` - 代码集名称。
   * `description` - 代码集描述。
   * `code_repo_path` - 代码集存储路径。
-  * `code_repo_size` - 代码集大小。
+  * `code_repo_size` - 代码集大小。**注意：** 当前 API 版本不返回该字段。
   * `code_repo_type` - 代码集类型。
-  * `code_repo_source` - 代码集来源类型。
-  * `shared` - 共享状态。
+  * `code_repo_source` - 代码集来源类型。**注意：** 当前 API 版本不返回该字段。
+  * `shared` - 共享状态。**注意：** 当前 API 版本不返回该字段。

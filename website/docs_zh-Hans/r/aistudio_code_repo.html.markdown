@@ -17,7 +17,6 @@ description: |-
 resource "alibabacloudstack_aistudio_code_repo" "default" {
   code_repo_name   = "my-code-repo"
   code_repo_path   = "https://github.com/example/repo.git"
-  code_repo_type   = "1"
   code_repo_source = "0"
   description      = "test code repo created by terraform"
   data_source      = "0"
@@ -30,11 +29,10 @@ resource "alibabacloudstack_aistudio_code_repo" "default" {
 
 * `code_repo_name` - (必填，变更时重建) 代码集名称。
 * `code_repo_path` - (必填，变更时重建) 代码集 URL 路径，例如 `https://github.com/user/repo.git`。
-* `code_repo_type` - (必填，变更时重建) 代码集类型，例如 `1` 表示 git。
-* `code_repo_source` - (必填，变更时重建) 代码集来源类型。
+* `code_repo_source` - (必填，变更时重建) 代码集来源类型。**注意：** 当前 API 版本不返回该字段，state 中仅保留配置值。
 * `description` - (可选) 代码集描述。长度在 0~256 个字符之间。
 * `data_source` - (可选，变更时重建) 存储类型。取值：`0` 表示标准存储，`1` 表示归档存储。
-* `storage_path` - (可选，变更时重建) 存储路径。
+* `storage_path` - (可选，变更时重建) 存储路径。**注意：** 当前 API 版本不返回该字段，state 中仅保留配置值。
 * `use_case_list` - (可选) 使用场景列表，JSON 格式字符串，例如 `["training","inference"]`。
 
 ## 属性参考
@@ -43,8 +41,9 @@ resource "alibabacloudstack_aistudio_code_repo" "default" {
 
 * `id` - Terraform 中的资源 ID，与 `code_repo_id` 相同。
 * `code_repo_id` - 代码集 ID。
-* `code_repo_size` - 代码集大小。
-* `shared` - 共享状态。
+* `code_repo_type` - 代码集类型，由后端判定（例如 `1` 表示 git）。`CreateCodeRepo` 不接受该入参，因此不是可配置属性。
+* `code_repo_size` - 代码集大小。**注意：** 当前 API 版本不返回该字段。
+* `shared` - 共享状态。**注意：** 当前 API 版本不返回该字段。
 
 ## 导入
 

@@ -49,6 +49,6 @@ The following attributes are exported:
   * `description` - The description of the code repo.
   * `code_repo_path` - The storage path of the code repo.
   * `code_repo_size` - The size of the code repo. **Note:** The current API version does not return this field.
-  * `code_repo_type` - The type of the code repo. **Note:** The current API version does not return this field.
+  * `code_repo_type` - The type of the code repo.
   * `code_repo_source` - The source type of the code repo. **Note:** The current API version does not return this field.
   * `shared` - The share status. **Note:** The current API version does not return this field.
