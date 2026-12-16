@@ -216,6 +216,92 @@ func TestAccAlibabacloudStackPolardbInstanceMysql80Only(t *testing.T) {
 	})
 }
 
+func TestAccAlibabacloudStackPolardbInstanceSecurityGroups(t *testing.T) {
+	var instance *PolardbDescribedbinstancesResponse
+
+	resourceId := "alibabacloudstack_polardb_dbinstance.default"
+	ra := resourceAttrInit(resourceId, PolardbinstanceBasicMap)
+	rc := resourceCheckInitWithDescribeMethod(resourceId, &instance, func() interface{} {
+		return &PolardbService{testAccProvider.Meta().(*connectivity.AlibabacloudStackClient)}
+	}, "Describedbinstances")
+	rac := resourceAttrCheckInit(rc, ra)
+
+	testAccCheck := rac.resourceAttrMapUpdateSet()
+	rand := getAccTestRandInt(10000, 99999)
+	name := fmt.Sprintf("tf_polardb_sg_%d", rand)
+	testAccConfig := resourceTestAccConfigFunc(resourceId, name, resourcePolardbInstanceClassicConfigDependence("MySQL"))
+	ResourceTest(t, resource.TestCase{
+		PreCheck: func() {
+			testAccPreCheck(t, resourceId)
+		},
+		IDRefreshName: resourceId,
+		Providers:     testAccProviders,
+		CheckDestroy:  nil,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"cpu_type":                 "${local.polardb_instance_type_0.cpu_type}",
+					"engine":                   "${local.polardb_instance_type_0.engine}",
+					"engine_version":           "8.0",
+					"db_instance_class":        "${local.polardb_instance_type_0.id}",
+					"db_instance_storage":      "${local.polardb_instance_type_0.storage_min}",
+					"zone_id":                  "${data.alibabacloudstack_zones.default.zones[0].id}",
+					"instance_name":            name,
+					"db_instance_storage_type": "${local.polardb_instance_type_0.storage_type}",
+					"vswitch_id":               "${alibabacloudstack_vpc_vswitch.default.id}",
+					"security_groups": []map[string]interface{}{
+						{"group_name": "default", "security_ips": []string{"10.168.1.1", "100.69.7.112"}},
+						{"group_name": "test-group", "security_ips": []string{"192.168.1.1"}},
+					},
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"engine":                     "MySQL",
+						"instance_name":              name,
+						"db_instance_class":          CHECKSET,
+						"db_instance_storage":        CHECKSET,
+						"security_groups.#":          "2",
+						"security_groups.0.group_name":   "default",
+						"security_groups.1.group_name":   "test-group",
+					}),
+				),
+			},
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"security_groups": []map[string]interface{}{
+						{"group_name": "default", "security_ips": []string{"10.168.1.1", "100.69.7.112"}},
+						{"group_name": "test-group", "security_ips": []string{"192.168.1.1", "192.168.1.2"}},
+					},
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"security_groups.#":              "2",
+						"security_groups.1.security_ips.#": "2",
+					}),
+				),
+			},
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"security_groups": []map[string]interface{}{
+						{"group_name": "default", "security_ips": []string{"10.168.1.1", "100.69.7.112"}},
+					},
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"security_groups.#": "1",
+					}),
+				),
+			},
+			{
+				ResourceName:            resourceId,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"force_restart", "encryption", "period", "auto_renew", "param_group_id", "db_cluster_security_group_name", "security_groups"},
+			},
+		},
+	})
+}
+
 func testPolardbAccCheckSecurityIpExists(n string, ips []map[string]interface{}) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[n]
