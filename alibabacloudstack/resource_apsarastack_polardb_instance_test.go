@@ -157,7 +157,6 @@ func TestAccAlibabacloudStackPolardbInstanceMysql(t *testing.T) {
 					"encryption_key": "${alibabacloudstack_kms_key.key[0].id}",
 					"tde_status":     true,
 				}),
-				Destroy: false,
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
 						"tde_status": "true",
@@ -203,7 +202,6 @@ func TestAccAlibabacloudStackPolardbInstanceMysql80Only(t *testing.T) {
 					"vswitch_id":               "${alibabacloudstack_vpc_vswitch.default.id}",
 					"security_ips":             []string{"10.168.1.1", "100.69.7.112"},
 				}),
-				Destroy: false,
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
 						"engine":              "MySQL",
