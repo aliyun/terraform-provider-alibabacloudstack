@@ -733,8 +733,8 @@ func (s *PolardbService) ModifyDBSecurityIps(d *schema.ResourceData, client *con
 	request.QueryParams["DBInstanceId"] = d.Id()
 	request.QueryParams["SecurityIps"] = ips
 	if len(groupName) > 0 && groupName[0] != "" {
-		request.QueryParams["GroupName"] = groupName[0]
-		request.QueryParams["ModifyMode"] = "1"
+		request.QueryParams["DBInstanceIPArrayName"] = groupName[0]
+		request.QueryParams["ModifyMode"] = "Append"
 	}
 
 	bresponse, err := client.ProcessCommonRequest(request)
