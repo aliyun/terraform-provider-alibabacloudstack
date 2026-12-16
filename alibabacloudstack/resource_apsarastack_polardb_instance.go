@@ -219,8 +219,9 @@ func resourceAlibabacloudStackPolardbInstance() *schema.Resource {
 				Optional: true,
 			},
 			"db_cluster_security_group_name": {
-				Type:     schema.TypeString,
-				Optional: true,
+				Type:       schema.TypeString,
+				Optional:   true,
+				Deprecated: "This field is deprecated since the current version and will be removed in v3.20. Use `security_groups` instead.",
 			},
 			"security_groups": {
 				Type:     schema.TypeSet,
