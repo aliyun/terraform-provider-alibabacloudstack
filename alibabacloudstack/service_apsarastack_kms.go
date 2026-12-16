@@ -55,16 +55,6 @@ func kmsPopSupportsApi(action string) bool { return kmsPopRegisteredApis[action]
 // POP response conversion helpers
 // ---------------------------------------------------------------------------
 
-func getStringFromMap(m map[string]interface{}, key string) string {
-	if v, ok := m[key]; ok && v != nil {
-		if s, ok := v.(string); ok {
-			return s
-		}
-		return fmt.Sprint(v)
-	}
-	return ""
-}
-
 func getIntFromMap(m map[string]interface{}, key string) int {
 	if v, ok := m[key]; ok && v != nil {
 		switch val := v.(type) {
@@ -105,46 +95,46 @@ func flattenKmsKeyMetadata(response map[string]interface{}) kms.KeyMetadata {
 		return kms.KeyMetadata{}
 	}
 	return kms.KeyMetadata{
-		KeyId:                         getStringFromMap(meta, "KeyId"),
-		Arn:                           getStringFromMap(meta, "Arn"),
-		Description:                   getStringFromMap(meta, "Description"),
-		KeyState:                      getStringFromMap(meta, "KeyState"),
-		KeyUsage:                      getStringFromMap(meta, "KeyUsage"),
-		CreationDate:                  getStringFromMap(meta, "CreationDate"),
-		DeleteDate:                    getStringFromMap(meta, "DeleteDate"),
-		Creator:                       getStringFromMap(meta, "Creator"),
-		Origin:                        getStringFromMap(meta, "Origin"),
-		ProtectionLevel:               getStringFromMap(meta, "ProtectionLevel"),
-		PrimaryKeyVersion:             getStringFromMap(meta, "PrimaryKeyVersion"),
-		AutomaticRotation:             getStringFromMap(meta, "AutomaticRotation"),
-		RotationInterval:              getStringFromMap(meta, "RotationInterval"),
-		LastRotationDate:              getStringFromMap(meta, "LastRotationDate"),
-		NextRotationDate:              getStringFromMap(meta, "NextRotationDate"),
-		MaterialExpireTime:            getStringFromMap(meta, "MaterialExpireTime"),
-		KeySpec:                       getStringFromMap(meta, "KeySpec"),
-		DKMSInstanceId:                getStringFromMap(meta, "DKMSInstanceId"),
-		DeletionProtection:            getStringFromMap(meta, "DeletionProtection"),
-		DeletionProtectionDescription: getStringFromMap(meta, "DeletionProtectionDescription"),
+		KeyId:                         formatAnyToString(meta["KeyId"]),
+		Arn:                           formatAnyToString(meta["Arn"]),
+		Description:                   formatAnyToString(meta["Description"]),
+		KeyState:                      formatAnyToString(meta["KeyState"]),
+		KeyUsage:                      formatAnyToString(meta["KeyUsage"]),
+		CreationDate:                  formatAnyToString(meta["CreationDate"]),
+		DeleteDate:                    formatAnyToString(meta["DeleteDate"]),
+		Creator:                       formatAnyToString(meta["Creator"]),
+		Origin:                        formatAnyToString(meta["Origin"]),
+		ProtectionLevel:               formatAnyToString(meta["ProtectionLevel"]),
+		PrimaryKeyVersion:             formatAnyToString(meta["PrimaryKeyVersion"]),
+		AutomaticRotation:             formatAnyToString(meta["AutomaticRotation"]),
+		RotationInterval:              formatAnyToString(meta["RotationInterval"]),
+		LastRotationDate:              formatAnyToString(meta["LastRotationDate"]),
+		NextRotationDate:              formatAnyToString(meta["NextRotationDate"]),
+		MaterialExpireTime:            formatAnyToString(meta["MaterialExpireTime"]),
+		KeySpec:                       formatAnyToString(meta["KeySpec"]),
+		DKMSInstanceId:                formatAnyToString(meta["DKMSInstanceId"]),
+		DeletionProtection:            formatAnyToString(meta["DeletionProtection"]),
+		DeletionProtectionDescription: formatAnyToString(meta["DeletionProtectionDescription"]),
 	}
 }
 
 func flattenKmsDescribeSecretResponse(response map[string]interface{}) kms.DescribeSecretResponse {
 	obj := kms.DescribeSecretResponse{
-		UpdateTime:        getStringFromMap(response, "UpdateTime"),
-		CreateTime:        getStringFromMap(response, "CreateTime"),
-		NextRotationDate:  getStringFromMap(response, "NextRotationDate"),
-		EncryptionKeyId:   getStringFromMap(response, "EncryptionKeyId"),
-		RotationInterval:  getStringFromMap(response, "RotationInterval"),
-		Arn:               getStringFromMap(response, "Arn"),
-		ExtendedConfig:    getStringFromMap(response, "ExtendedConfig"),
-		LastRotationDate:  getStringFromMap(response, "LastRotationDate"),
-		RequestId:         getStringFromMap(response, "RequestId"),
-		Description:       getStringFromMap(response, "Description"),
-		SecretName:        getStringFromMap(response, "SecretName"),
-		AutomaticRotation: getStringFromMap(response, "AutomaticRotation"),
-		SecretType:        getStringFromMap(response, "SecretType"),
-		PlannedDeleteTime: getStringFromMap(response, "PlannedDeleteTime"),
-		DKMSInstanceId:    getStringFromMap(response, "DKMSInstanceId"),
+		UpdateTime:        formatAnyToString(response["UpdateTime"]),
+		CreateTime:        formatAnyToString(response["CreateTime"]),
+		NextRotationDate:  formatAnyToString(response["NextRotationDate"]),
+		EncryptionKeyId:   formatAnyToString(response["EncryptionKeyId"]),
+		RotationInterval:  formatAnyToString(response["RotationInterval"]),
+		Arn:               formatAnyToString(response["Arn"]),
+		ExtendedConfig:    formatAnyToString(response["ExtendedConfig"]),
+		LastRotationDate:  formatAnyToString(response["LastRotationDate"]),
+		RequestId:         formatAnyToString(response["RequestId"]),
+		Description:       formatAnyToString(response["Description"]),
+		SecretName:        formatAnyToString(response["SecretName"]),
+		AutomaticRotation: formatAnyToString(response["AutomaticRotation"]),
+		SecretType:        formatAnyToString(response["SecretType"]),
+		PlannedDeleteTime: formatAnyToString(response["PlannedDeleteTime"]),
+		DKMSInstanceId:    formatAnyToString(response["DKMSInstanceId"]),
 	}
 
 	tags := kms.TagsInDescribeSecret{}
@@ -153,8 +143,8 @@ func flattenKmsDescribeSecretResponse(response map[string]interface{}) kms.Descr
 			for _, t := range tagSlice {
 				if tagMap, ok := t.(map[string]interface{}); ok {
 					tags.Tag = append(tags.Tag, kms.Tag{
-						TagKey:   getStringFromMap(tagMap, "TagKey"),
-						TagValue: getStringFromMap(tagMap, "TagValue"),
+						TagKey:   formatAnyToString(tagMap["TagKey"]),
+						TagValue: formatAnyToString(tagMap["TagValue"]),
 					})
 				}
 			}
@@ -166,18 +156,18 @@ func flattenKmsDescribeSecretResponse(response map[string]interface{}) kms.Descr
 
 func flattenKmsGetSecretValueResponse(response map[string]interface{}) kms.GetSecretValueResponse {
 	obj := kms.GetSecretValueResponse{
-		SecretDataType:    getStringFromMap(response, "SecretDataType"),
-		CreateTime:        getStringFromMap(response, "CreateTime"),
-		VersionId:         getStringFromMap(response, "VersionId"),
-		NextRotationDate:  getStringFromMap(response, "NextRotationDate"),
-		SecretData:        getStringFromMap(response, "SecretData"),
-		RotationInterval:  getStringFromMap(response, "RotationInterval"),
-		ExtendedConfig:    getStringFromMap(response, "ExtendedConfig"),
-		LastRotationDate:  getStringFromMap(response, "LastRotationDate"),
-		RequestId:         getStringFromMap(response, "RequestId"),
-		SecretName:        getStringFromMap(response, "SecretName"),
-		AutomaticRotation: getStringFromMap(response, "AutomaticRotation"),
-		SecretType:        getStringFromMap(response, "SecretType"),
+		SecretDataType:    formatAnyToString(response["SecretDataType"]),
+		CreateTime:        formatAnyToString(response["CreateTime"]),
+		VersionId:         formatAnyToString(response["VersionId"]),
+		NextRotationDate:  formatAnyToString(response["NextRotationDate"]),
+		SecretData:        formatAnyToString(response["SecretData"]),
+		RotationInterval:  formatAnyToString(response["RotationInterval"]),
+		ExtendedConfig:    formatAnyToString(response["ExtendedConfig"]),
+		LastRotationDate:  formatAnyToString(response["LastRotationDate"]),
+		RequestId:         formatAnyToString(response["RequestId"]),
+		SecretName:        formatAnyToString(response["SecretName"]),
+		AutomaticRotation: formatAnyToString(response["AutomaticRotation"]),
+		SecretType:        formatAnyToString(response["SecretType"]),
 	}
 
 	versionStages := kms.VersionStagesInGetSecretValue{}
@@ -198,7 +188,7 @@ func flattenKmsListKeysResponse(response map[string]interface{}) kms.ListKeysRes
 	obj := kms.ListKeysResponse{
 		PageNumber: getIntFromMap(response, "PageNumber"),
 		PageSize:   getIntFromMap(response, "PageSize"),
-		RequestId:  getStringFromMap(response, "RequestId"),
+		RequestId:  formatAnyToString(response["RequestId"]),
 		TotalCount: getIntFromMap(response, "TotalCount"),
 	}
 
@@ -208,8 +198,8 @@ func flattenKmsListKeysResponse(response map[string]interface{}) kms.ListKeysRes
 			for _, k := range keySlice {
 				if keyMap, ok := k.(map[string]interface{}); ok {
 					keys.Key = append(keys.Key, kms.Key{
-						KeyId:  getStringFromMap(keyMap, "KeyId"),
-						KeyArn: getStringFromMap(keyMap, "KeyArn"),
+						KeyId:  formatAnyToString(keyMap["KeyId"]),
+						KeyArn: formatAnyToString(keyMap["KeyArn"]),
 					})
 				}
 			}
@@ -223,7 +213,7 @@ func flattenKmsListAliasesResponse(response map[string]interface{}) kms.ListAlia
 	obj := kms.ListAliasesResponse{
 		PageNumber: getIntFromMap(response, "PageNumber"),
 		PageSize:   getIntFromMap(response, "PageSize"),
-		RequestId:  getStringFromMap(response, "RequestId"),
+		RequestId:  formatAnyToString(response["RequestId"]),
 		TotalCount: getIntFromMap(response, "TotalCount"),
 	}
 
@@ -233,9 +223,9 @@ func flattenKmsListAliasesResponse(response map[string]interface{}) kms.ListAlia
 			for _, a := range aliasSlice {
 				if aliasMap, ok := a.(map[string]interface{}); ok {
 					aliases.Alias = append(aliases.Alias, kms.Alias{
-						AliasArn:  getStringFromMap(aliasMap, "AliasArn"),
-						AliasName: getStringFromMap(aliasMap, "AliasName"),
-						KeyId:     getStringFromMap(aliasMap, "KeyId"),
+						AliasArn:  formatAnyToString(aliasMap["AliasArn"]),
+						AliasName: formatAnyToString(aliasMap["AliasName"]),
+						KeyId:     formatAnyToString(aliasMap["KeyId"]),
 					})
 				}
 			}
@@ -249,7 +239,7 @@ func flattenKmsListSecretsResponse(response map[string]interface{}) kms.ListSecr
 	obj := kms.ListSecretsResponse{
 		PageNumber: getIntFromMap(response, "PageNumber"),
 		PageSize:   getIntFromMap(response, "PageSize"),
-		RequestId:  getStringFromMap(response, "RequestId"),
+		RequestId:  formatAnyToString(response["RequestId"]),
 		TotalCount: getIntFromMap(response, "TotalCount"),
 	}
 
@@ -259,11 +249,11 @@ func flattenKmsListSecretsResponse(response map[string]interface{}) kms.ListSecr
 			for _, s := range secretSlice {
 				if secretMap, ok := s.(map[string]interface{}); ok {
 					secret := kms.Secret{
-						SecretName:        getStringFromMap(secretMap, "SecretName"),
-						UpdateTime:        getStringFromMap(secretMap, "UpdateTime"),
-						SecretType:        getStringFromMap(secretMap, "SecretType"),
-						PlannedDeleteTime: getStringFromMap(secretMap, "PlannedDeleteTime"),
-						CreateTime:        getStringFromMap(secretMap, "CreateTime"),
+						SecretName:        formatAnyToString(secretMap["SecretName"]),
+						UpdateTime:        formatAnyToString(secretMap["UpdateTime"]),
+						SecretType:        formatAnyToString(secretMap["SecretType"]),
+						PlannedDeleteTime: formatAnyToString(secretMap["PlannedDeleteTime"]),
+						CreateTime:        formatAnyToString(secretMap["CreateTime"]),
 					}
 
 					tags := kms.TagsInListSecrets{}
@@ -272,8 +262,8 @@ func flattenKmsListSecretsResponse(response map[string]interface{}) kms.ListSecr
 							for _, t := range tagSlice {
 								if tagMap, ok := t.(map[string]interface{}); ok {
 									tags.Tag = append(tags.Tag, kms.Tag{
-										TagKey:   getStringFromMap(tagMap, "TagKey"),
-										TagValue: getStringFromMap(tagMap, "TagValue"),
+										TagKey:   formatAnyToString(tagMap["TagKey"]),
+										TagValue: formatAnyToString(tagMap["TagValue"]),
 									})
 								}
 							}
@@ -291,13 +281,13 @@ func flattenKmsListSecretsResponse(response map[string]interface{}) kms.ListSecr
 
 func flattenKmsDescribeKeyVersionResponse(response map[string]interface{}) kms.DescribeKeyVersionResponse {
 	obj := kms.DescribeKeyVersionResponse{
-		RequestId: getStringFromMap(response, "RequestId"),
+		RequestId: formatAnyToString(response["RequestId"]),
 	}
 	if kvMap := getMap(response, "KeyVersion"); kvMap != nil {
 		obj.KeyVersion = kms.KeyVersion{
-			CreationDate: getStringFromMap(kvMap, "CreationDate"),
-			KeyVersionId: getStringFromMap(kvMap, "KeyVersionId"),
-			KeyId:        getStringFromMap(kvMap, "KeyId"),
+			CreationDate: formatAnyToString(kvMap["CreationDate"]),
+			KeyVersionId: formatAnyToString(kvMap["KeyVersionId"]),
+			KeyId:        formatAnyToString(kvMap["KeyId"]),
 		}
 	}
 	return obj
@@ -445,7 +435,7 @@ func (s *KmsService) Decrypt(ciphertextBlob string, encryptionContext map[string
 		plaintext, _ := jsonpath.Get("$.Plaintext", response)
 		keyId, _ := jsonpath.Get("$.KeyId", response)
 		return &kms.DecryptResponse{
-			RequestId: getStringFromMap(response, "RequestId"),
+			RequestId: formatAnyToString(response["RequestId"]),
 			Plaintext: fmt.Sprint(plaintext),
 			KeyId:     fmt.Sprint(keyId),
 		}, nil
@@ -1126,7 +1116,7 @@ func (s *KmsService) CreateKmsSecret(request map[string]interface{}) (string, er
 		if err != nil {
 			return "", errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_kms_secret", "CreateSecret", errmsgs.AlibabacloudStackSdkGoERROR, "")
 		}
-		return getStringFromMap(response, "SecretName"), nil
+		return formatAnyToString(response["SecretName"]), nil
 	}
 
 	log.Printf("[DEBUG] KmsService.CreateKmsSecret: using legacy path (data gateway, removed in 3.21.0)")
@@ -1305,7 +1295,7 @@ func (s *KmsService) EncryptKms(plaintext, keyId string, encryptionContext map[s
 		if err != nil {
 			return "", errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg, "alibabacloudstack_kms_ciphertext", "Encrypt", errmsgs.AlibabacloudStackSdkGoERROR, "")
 		}
-		return getStringFromMap(response, "CiphertextBlob"), nil
+		return formatAnyToString(response["CiphertextBlob"]), nil
 	}
 
 	log.Printf("[DEBUG] KmsService.EncryptKms: using legacy path (data gateway, removed in 3.21.0)")
@@ -1419,7 +1409,7 @@ func (s *KmsService) ListKmsAliasesByKeyId(keyId string) ([]string, error) {
 		}
 		for _, a := range getSlice(aliasesMap, "Alias") {
 			if aliasMap, ok := a.(map[string]interface{}); ok {
-				names = append(names, getStringFromMap(aliasMap, "AliasName"))
+				names = append(names, formatAnyToString(aliasMap["AliasName"]))
 			}
 		}
 	}

@@ -135,7 +135,7 @@ func dataSourceAlibabacloudStackAistudioCodeReposRead(d *schema.ResourceData, me
 					continue
 				}
 			}
-			if nameRegex != nil && !nameRegex.MatchString(getStringFromMap(object, "codeRepoName")) {
+			if nameRegex != nil && !nameRegex.MatchString(formatAnyToString(object["codeRepoName"])) {
 				continue
 			}
 			record := newAistudioCodeRepoRecord(object)
@@ -163,14 +163,14 @@ func dataSourceAlibabacloudStackAistudioCodeReposRead(d *schema.ResourceData, me
 // newAistudioCodeRepoRecord projects one ListCodeRepo item onto the datasource output.
 func newAistudioCodeRepoRecord(object map[string]interface{}) map[string]interface{} {
 	return map[string]interface{}{
-		"id":               getStringFromMap(object, "codeRepoId"),
-		"code_repo_id":     getStringFromMap(object, "codeRepoId"),
-		"code_repo_name":   getStringFromMap(object, "codeRepoName"),
-		"description":      getStringFromMap(object, "description"),
-		"code_repo_path":   getStringFromMap(object, "codeRepoPath"),
-		"code_repo_size":   getStringFromMap(object, "codeRepoSize"),
-		"code_repo_type":   getStringFromMap(object, "codeRepoType"),
-		"code_repo_source": getStringFromMap(object, "codeRepoSource"),
-		"shared":           getStringFromMap(object, "shared"),
+		"id":               formatAnyToString(object["codeRepoId"]),
+		"code_repo_id":     formatAnyToString(object["codeRepoId"]),
+		"code_repo_name":   formatAnyToString(object["codeRepoName"]),
+		"description":      formatAnyToString(object["description"]),
+		"code_repo_path":   formatAnyToString(object["codeRepoPath"]),
+		"code_repo_size":   formatAnyToString(object["codeRepoSize"]),
+		"code_repo_type":   formatAnyToString(object["codeRepoType"]),
+		"code_repo_source": formatAnyToString(object["codeRepoSource"]),
+		"shared":           formatAnyToString(object["shared"]),
 	}
 }
