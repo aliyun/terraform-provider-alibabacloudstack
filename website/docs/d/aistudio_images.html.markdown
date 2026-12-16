@@ -35,6 +35,7 @@ The following arguments are supported:
 
 * `ids` - (Optional, ForceNew) A list of Image IDs.
 * `name_regex` - (Optional, ForceNew) A regex string to filter results by Image name.
+* `version_state` - (Optional, ForceNew) Whether to include collections that hold no version. Deleting the last version of a collection leaves the collection itself in `ListImages` with `image_version_count` equal to `0`, and the backend offers no way to remove it other than deleting the collection. Valid values: `with_versions` (default, hides those empty collections), `without_versions` (returns only empty collections, useful for finding what a sweeper should clean up), and `all`.
 * `image_id` - (Optional, ForceNew) The ID of the image.
 * `image_name` - (Optional, ForceNew) The name of the image.
 * `gpu_driver` - (Optional, ForceNew) The GPU driver of the image.

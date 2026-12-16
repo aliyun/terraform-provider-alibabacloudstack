@@ -34,44 +34,38 @@ func TestAccAlibabacloudStackAistudioImageVersion_basic(t *testing.T) {
 				Config: testAccConfig(map[string]interface{}{
 					"image_id":        "${alibabacloudstack_aistudio_image.default.id}",
 					"image_version":   "v2.0.0",
-					"image_desc":      "version 2.0.0 created by terraform",
 					"image_namespace": "test-ns",
 					"image_repo":      "test-repo",
 					"image_repo_tag":  "latest",
 					"image_address":   "registry.cn-neimeng-236e-d01.env236.cloud.arm.com/test-ns/test-repo:latest",
-					"frame_work":      1,
+					"image_size":      "10",
+					"component_list":  TfRawString(`jsonencode(["comp-a"])`),
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
 						"image_version":   "v2.0.0",
-						"image_desc":      "version 2.0.0 created by terraform",
 						"image_namespace": "test-ns",
 						"image_repo":      "test-repo",
 						"image_repo_tag":  "latest",
-						"frame_work":      "1",
+						"image_size":      "10",
+						"component_list":  `["comp-a"]`,
 					}),
 				),
 			},
 			{
-				ResourceName:      resourceId,
-				ImportState:       true,
-				ImportStateVerify: true,
-				ImportStateVerifyIgnore: []string{
-					"gpu_driver",
-					"image_size",
-					"cluster_type",
-					"gpu_manufacturer_list",
-					"use_case_list",
-					"component_list",
-					"available_service",
-					"image_desc",
-					"frame_work",
-				},
+				ResourceName:            resourceId,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"image_id"},
 			},
 		},
 	})
 }
 
+// TestAccAlibabacloudStackAistudioImageVersion_update covers the replace path.
+// UpdateCustomImage accepts these attributes but changes none of them, so every
+// version attribute is ForceNew and any edit must recreate the version instead
+// of updating it in place.
 func TestAccAlibabacloudStackAistudioImageVersion_update(t *testing.T) {
 	rand := getAccTestRandInt(10000, 99999)
 	name := fmt.Sprintf("tf-testacc-aistudio-image-%d", rand)
@@ -98,38 +92,37 @@ func TestAccAlibabacloudStackAistudioImageVersion_update(t *testing.T) {
 				Config: testAccConfig(map[string]interface{}{
 					"image_id":        "${alibabacloudstack_aistudio_image.default.id}",
 					"image_version":   "v2.0.0",
-					"image_desc":      "version 2.0.0 created by terraform",
 					"image_namespace": "test-ns",
 					"image_repo":      "test-repo",
 					"image_repo_tag":  "latest",
 					"image_address":   "registry.cn-neimeng-236e-d01.env236.cloud.arm.com/test-ns/test-repo:latest",
-					"frame_work":      1,
+					"image_size":      "10",
+					"component_list":  TfRawString(`jsonencode(["comp-a"])`),
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
-						"image_version":   "v2.0.0",
-						"image_desc":      "version 2.0.0 created by terraform",
-						"image_namespace": "test-ns",
-						"frame_work":      "1",
+						"image_size":     "10",
+						"component_list": `["comp-a"]`,
 					}),
 				),
 			},
 			{
 				Config: testAccConfig(map[string]interface{}{
 					"image_id":        "${alibabacloudstack_aistudio_image.default.id}",
-					"image_version":   "v2.0.0",
-					"image_desc":      "version 2.0.0 updated by terraform",
+					"image_version":   "v3.0.0",
 					"image_namespace": "test-ns",
 					"image_repo":      "test-repo",
-					"image_repo_tag":  "latest",
-					"image_address":   "registry.cn-neimeng-236e-d01.env236.cloud.arm.com/test-ns/test-repo:latest",
-					"frame_work":      1,
+					"image_repo_tag":  "v3",
+					"image_address":   "registry.cn-neimeng-236e-d01.env236.cloud.arm.com/test-ns/test-repo:v3",
+					"image_size":      "20",
+					"component_list":  TfRawString(`jsonencode(["comp-a","comp-b"])`),
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
-						"image_version": "v2.0.0",
-						"image_desc":    "version 2.0.0 updated by terraform",
-						"frame_work":    "1",
+						"image_version":  "v3.0.0",
+						"image_repo_tag": "v3",
+						"image_size":     "20",
+						"component_list": `["comp-a","comp-b"]`,
 					}),
 				),
 			},
@@ -140,8 +133,6 @@ func TestAccAlibabacloudStackAistudioImageVersion_update(t *testing.T) {
 var aistudioImageVersionBasicMap = map[string]string{
 	"image_version_id": CHECKSET,
 	"image_status":     CHECKSET,
-	"gmt_created":      CHECKSET,
-	"gmt_modified":     CHECKSET,
 }
 
 func aistudioImageVersionBasicdependence(name string) string {
@@ -151,14 +142,9 @@ variable "name" {
 }
 
 resource "alibabacloudstack_aistudio_image" "default" {
-	image_name      = var.name
-	image_version   = "v1.0.0"
-	image_desc      = "base image for version tests"
-	image_namespace = "test-ns"
-	image_repo      = "test-repo"
-	image_repo_tag  = "latest"
-	image_address   = "registry.cn-neimeng-236e-d01.env236.cloud.arm.com/test-ns/test-repo:latest"
-	frame_work      = 1
+	image_name = var.name
+	image_desc = "base image for version tests"
+	frame_work = 1
 }
 `, name)
 }

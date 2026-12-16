@@ -35,6 +35,14 @@ func dataSourceAlibabacloudStackAistudioImages() *schema.Resource {
 				Optional:     true,
 				ValidateFunc: validation.StringIsValidRegExp,
 			},
+			// A collection left behind by a version delete keeps reporting
+			// imageVersionCount=0 in ListImages, so callers usually want them hidden.
+			"version_state": {
+				Type:         schema.TypeString,
+				Optional:     true,
+				Default:      "with_versions",
+				ValidateFunc: validation.StringInSlice([]string{"with_versions", "without_versions", "all"}, false),
+			},
 			"image_id": {
 				Type:     schema.TypeString,
 				Optional: true,
@@ -189,6 +197,16 @@ func dataSourceAlibabacloudStackAistudioImagesRead(d *schema.ResourceData, meta 
 			}
 			if nameRegex != nil && !nameRegex.MatchString(fmt.Sprint(object["imageName"])) {
 				continue
+			}
+			switch d.Get("version_state").(string) {
+			case "with_versions":
+				if mustToInt(object["imageVersionCount"]) == 0 {
+					continue
+				}
+			case "without_versions":
+				if mustToInt(object["imageVersionCount"]) != 0 {
+					continue
+				}
 			}
 			record := newAistudioImageRecord(object)
 			images = append(images, record)

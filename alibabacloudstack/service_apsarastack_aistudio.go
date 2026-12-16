@@ -22,6 +22,12 @@ type AistudioService struct {
 const (
 	aistudioPopcode    = "aipaas"
 	aistudioApiVersion = "2024-06-24"
+	// DeleteCustomImage is the only aipaas action registered under this version;
+	// every other action returns InvalidAction.NotFound if switched over. Here it
+	// takes a bare imageId and removes the whole collection, whereas the
+	// 2024-06-24 variant deletes one version at a time and leaves the empty
+	// collection behind.
+	aistudioCollectionApiVersion = "2025-01-15"
 )
 
 // Online service lifecycle states reported by the "serviceStatus" field.
@@ -228,14 +234,10 @@ func (s *AistudioService) DescribeAistudioImage(id string) (map[string]interface
 		if !ok || imageIdVal != id {
 			continue
 		}
-		// DeleteCustomImage removes versions, but the image collection itself stays
-		// in ListImages with imageVersionCount=0. Treat a version-less image as
-		// deleted from Terraform's point of view.
-		if count, ok := object["imageVersionCount"]; ok {
-			if mustToInt(count) == 0 {
-				return nil, errmsgs.GetNotFoundErrorFromString(errmsgs.GetNotFoundMessage("AistudioImage", id))
-			}
-		}
+		// A collection with imageVersionCount=0 is the normal steady state of
+		// alicloud_stack_aistudio_image: the resource owns the collection, while
+		// versions are separate resources that may all be removed. Existence is
+		// therefore decided by presence in ListImages only.
 		return object, nil
 	}
 
@@ -364,6 +366,25 @@ func (s *AistudioService) DeleteAistudioImageVersion(imageId, versionId string) 
 	}
 	if success, ok := response["success"].(bool); ok && !success {
 		return errmsgs.Error("DeleteCustomImage failed: %v", response["errorMessage"])
+	}
+	return nil
+}
+
+// DeleteAistudioImageCollection removes an image collection and all its
+// versions. The imageId must be passed as a query parameter; placing it in the
+// request body makes the call fail.
+func (s *AistudioService) DeleteAistudioImageCollection(imageId string) error {
+	if imageId == "" {
+		return errmsgs.Error("DeleteAistudioImageCollection missing imageId")
+	}
+	response, err := s.client.DoTeaRequest("DELETE", aistudioPopcode, aistudioCollectionApiVersion,
+		"DeleteCustomImage", "/image/deleteCustomImage", nil,
+		map[string]interface{}{"imageId": imageId}, nil)
+	if err != nil {
+		return err
+	}
+	if success, ok := response["success"].(bool); ok && !success {
+		return errmsgs.Error("DeleteCustomImage(collection) failed: %v", response["errorMessage"])
 	}
 	return nil
 }

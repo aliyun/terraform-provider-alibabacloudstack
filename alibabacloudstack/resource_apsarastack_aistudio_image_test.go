@@ -2,11 +2,82 @@ package alibabacloudstack
 
 import (
 	"fmt"
+	"log"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
+	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/errmsgs"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 )
+
+func init() {
+	resource.AddTestSweepers("alibabacloudstack_aistudio_image", &resource.Sweeper{
+		Name: "alibabacloudstack_aistudio_image",
+		F: func(region string) error {
+			return SweeperFunc(
+				sweeperEntry{fn: testSweepAistudioImage, precise: []string{"tf-testacc-aistudio-image"}, broad: broadPrefixes, fatal: true},
+			)
+		},
+	})
+}
+
+func testSweepAistudioImage(prefixes []string) error {
+	rawClient, err := sharedClientForRegion("")
+	if err != nil {
+		return errmsgs.WrapErrorf(err, "error getting alibabacloudstack client.")
+	}
+	aistudioService := AistudioService{rawClient.(*connectivity.AlibabacloudStackClient)}
+
+	type shell struct{ id, name string }
+	var shells []shell
+
+	for page := 1; ; page++ {
+		resp, err := aistudioService.ListAistudioImages(map[string]interface{}{
+			"pageIndex": page,
+			"pageSize":  100,
+		})
+		if err != nil {
+			log.Printf("[ERROR] Failed to retrieve aistudio images on page %d: %s", page, err)
+			break
+		}
+		items, _ := resp["data"].([]interface{})
+		if len(items) == 0 {
+			break
+		}
+		for _, item := range items {
+			object, ok := item.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			imageId, _ := object["imageId"].(string)
+			name := fmt.Sprint(object["imageName"])
+			if imageId == "" || mustToInt(object["imageVersionCount"]) != 0 {
+				continue
+			}
+			for _, prefix := range prefixes {
+				if strings.HasPrefix(strings.ToLower(name), strings.ToLower(prefix)) {
+					shells = append(shells, shell{id: imageId, name: name})
+					break
+				}
+			}
+		}
+		if page*100 >= mustToInt(resp["totalCount"]) {
+			break
+		}
+	}
+
+	log.Printf("[INFO] Found %d empty aistudio image collections to sweep", len(shells))
+	for _, s := range shells {
+		time.Sleep(time.Duration(400) * time.Millisecond)
+		log.Printf("[INFO] delete empty aistudio image collection: %s (%s)", s.name, s.id)
+		if err := aistudioService.DeleteAistudioImageCollection(s.id); err != nil {
+			log.Printf("[ERROR] Failed to delete aistudio image (%s): %s", s.name, err)
+		}
+	}
+	return nil
+}
 
 func TestAccAlibabacloudStackAistudioImage_basic(t *testing.T) {
 	rand := getAccTestRandInt(10000, 99999)
@@ -32,27 +103,16 @@ func TestAccAlibabacloudStackAistudioImage_basic(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config: testAccConfig(map[string]interface{}{
-					"image_name":        name,
-					"image_version":     "v1.0.0",
-					"image_desc":        "test image created by terraform",
-					"image_namespace":   "test-ns",
-					"image_repo":        "test-repo",
-					"image_repo_tag":    "latest",
-					"image_address":     "registry.cn-neimeng-236e-d01.env236.cloud.arm.com/test-ns/test-repo:latest",
-					"frame_work":        1,
-					"available_service": 1,
+					"image_name": name,
+					"image_desc": "test image created by terraform",
+					"frame_work": 1,
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
-						"image_name":        name,
-						"image_version":     "v1.0.0",
-						"image_desc":        "test image created by terraform",
-						"image_namespace":   "test-ns",
-						"image_repo":        "test-repo",
-						"image_repo_tag":    "latest",
-						"frame_work":        "1",
-						"available_service": "1",
-						"latest_version":    "v1.0.0",
+						"image_name":          name,
+						"image_desc":          "test image created by terraform",
+						"frame_work":          "1",
+						"image_version_count": "0",
 					}),
 				),
 			},
@@ -60,23 +120,15 @@ func TestAccAlibabacloudStackAistudioImage_basic(t *testing.T) {
 				ResourceName:      resourceId,
 				ImportState:       true,
 				ImportStateVerify: true,
-				ImportStateVerifyIgnore: []string{
-					"gpu_driver",
-					"image_size",
-					"cluster_type",
-					"gpu_manufacturer_list",
-					"use_case_list",
-					"component_list",
-					"available_service",
-					"latest_version",
-				},
 			},
 		},
 	})
 }
 
-// TestAccAlibabacloudStackAistudioImage_acr validates the ACR image source mode
-// (image_namespace + image_repo + image_repo_tag + image_address).
+// TestAccAlibabacloudStackAistudioImage_acr covers the collection-scoped tag
+// attributes. The image registry location (namespace/repo/tag/address) is no
+// longer part of this resource: it belongs to a single version and is configured
+// on alibabacloudstack_aistudio_image_version instead.
 func TestAccAlibabacloudStackAistudioImage_acr(t *testing.T) {
 	rand := getAccTestRandInt(10000, 99999)
 	name := fmt.Sprintf("tf-testacc-aistudio-image-acr-%d", rand)
@@ -101,25 +153,19 @@ func TestAccAlibabacloudStackAistudioImage_acr(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config: testAccConfig(map[string]interface{}{
-					"image_name":      name,
-					"image_version":   "v1.0.0",
-					"image_desc":      "test acr image created by terraform",
-					"image_namespace": "test-ns",
-					"image_repo":      "test-repo",
-					"image_repo_tag":  "latest",
-					"image_address":   "registry.cn-neimeng-236e-d01.env236.cloud.arm.com/test-ns/test-repo:latest",
-					"frame_work":      1,
+					"image_name":            name,
+					"image_desc":            "test image with collection tags",
+					"frame_work":            1,
+					"use_case_list":         TfRawString(`jsonencode(["inference","training"])`),
+					"gpu_manufacturer_list": TfRawString(`jsonencode(["NVIDIA"])`),
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
-						"image_name":      name,
-						"image_version":   "v1.0.0",
-						"image_desc":      "test acr image created by terraform",
-						"image_namespace": "test-ns",
-						"image_repo":      "test-repo",
-						"image_repo_tag":  "latest",
-						"image_address":   "registry.cn-neimeng-236e-d01.env236.cloud.arm.com/test-ns/test-repo:latest",
-						"frame_work":      "1",
+						"image_name":            name,
+						"image_desc":            "test image with collection tags",
+						"frame_work":            "1",
+						"use_case_list":         `["inference","training"]`,
+						"gpu_manufacturer_list": `["NVIDIA"]`,
 					}),
 				),
 			},
@@ -127,26 +173,15 @@ func TestAccAlibabacloudStackAistudioImage_acr(t *testing.T) {
 				ResourceName:      resourceId,
 				ImportState:       true,
 				ImportStateVerify: true,
-				ImportStateVerifyIgnore: []string{
-					"gpu_driver",
-					"image_size",
-					"cluster_type",
-					"gpu_manufacturer_list",
-					"use_case_list",
-					"component_list",
-					"available_service",
-				},
 			},
 		},
 	})
 }
 
 var aistudioImageBasicMap = map[string]string{
-	"image_id":     CHECKSET,
-	"region_id":    CHECKSET,
-	"aliyun_uid":   CHECKSET,
-	"gmt_created":  CHECKSET,
-	"gmt_modified": CHECKSET,
+	"image_id":   CHECKSET,
+	"region_id":  CHECKSET,
+	"aliyun_uid": CHECKSET,
 }
 
 func aistudioImageBasicdependence(name string) string {
@@ -156,9 +191,3 @@ variable "name" {
 }
 `, name)
 }
-
-// NOTE: When the image source is an ACR image (image_namespace + image_repo +
-// image_repo_tag), image_namespace must be an existing namespace in ACR or ACR-EE.
-// The value "test-ns" used here is assumed to exist in the 236E test environment.
-// If testing in a different environment, replace it with a valid CR namespace.
-// This constraint does not apply to third-party images via image_address.

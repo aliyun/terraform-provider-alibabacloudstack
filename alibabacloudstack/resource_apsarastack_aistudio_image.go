@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"sort"
 	"time"
 
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
@@ -14,7 +15,7 @@ import (
 )
 
 // aistudioImageStringAttrs maps the String-typed schema attributes onto their
-// wire names for CreateCustomImage and UpdateCustomImage.
+// wire names for CreateCustomImage.
 var aistudioImageStringAttrs = map[string]string{
 	"image_name":      "imageName",
 	"image_version":   "imageVersion",
@@ -49,119 +50,69 @@ var aistudioImageComputedAttrs = map[string]string{
 	"aliyun_uid":          "aliyunUid",
 }
 
+// aistudioImageCollectionJSONAttrs lists the tag-shaped attributes that ListImages
+// reports on the collection rather than on a version.
+var aistudioImageCollectionJSONAttrs = map[string]string{
+	"use_case_list":         "useCaseList",
+	"gpu_manufacturer_list": "gpuManufacturerList",
+}
+
+// CreateCustomImage cannot produce a version-less collection: the backend rejects
+// a null imageVersion. alicloud_stack_aistudio_image therefore materialises the
+// collection through a throwaway version and deletes that version immediately,
+// leaving an empty collection as its steady state. The namespace, repo, tag and
+// address below are version-scoped and vanish with that delete, so they never
+// point at a real image. frameWork and imageDesc are collection-scoped and keep
+// the configured values.
+const (
+	aistudioImagePlaceholderVersion   = "tf-collection-placeholder"
+	aistudioImagePlaceholderNamespace = "terraform"
+	aistudioImagePlaceholderRepo      = "terraform-placeholder"
+	aistudioImagePlaceholderRepoTag   = "latest"
+	aistudioImagePlaceholderAddress   = "terraform-placeholder"
+)
+
 func resourceAlibabacloudStackAistudioImage() *schema.Resource {
 	resourceSchema := map[string]*schema.Schema{
-		// Configurable string attributes.
 		"image_name": {
-			Type:     schema.TypeString,
-			Required: true,
-			// UpdateCustomImage does not support modifying imageName; the backend
-			// ignores the parameter. ForceNew ensures Terraform recreates the
-			// resource when the name changes.
-			ForceNew: true,
-		},
-		// image_version is the version number the user wants Terraform to manage.
-		// During Read it acts as a "selector": Terraform tries to find a version
-		// in ListImageVersions whose imageVersion equals this value. If the
-		// configured version no longer exists (e.g. deleted or superseded), Read
-		// falls back to the latest version (determined by gmtCreated) so the
-		// state stays in sync with the backend rather than producing a perpetual
-		// diff. During Create it is passed to CreateCustomImage as the first
-		// version of the new image collection.
-		"image_version": {
-			Type:     schema.TypeString,
-			Required: true,
-			ForceNew: true,
+			Type:         schema.TypeString,
+			Required:     true,
+			ForceNew:     true,
+			ValidateFunc: validation.StringLenBetween(1, 64),
 		},
 		"image_desc": {
 			Type:         schema.TypeString,
 			Optional:     true,
+			ForceNew:     true,
 			ValidateFunc: validation.StringLenBetween(0, 256),
 		},
-		// image_namespace is required when the image source is an ACR image
-		// (image_namespace + image_repo + image_repo_tag). In that case it must
-		// be an existing namespace in ACR or ACR-EE; the backend validates it.
-		// Not required for third-party images via image_address.
-		"image_namespace": {
-			Type:     schema.TypeString,
-			Optional: true,
-		},
-		"image_repo": {
-			Type:     schema.TypeString,
-			Optional: true,
-		},
-		"image_repo_tag": {
-			Type:     schema.TypeString,
-			Optional: true,
-		},
-		"image_address": {
-			Type:     schema.TypeString,
-			Optional: true,
-		},
-		"gpu_driver": {
-			Type:     schema.TypeString,
-			Optional: true,
-		},
-		"image_size": {
-			Type:     schema.TypeString,
-			Optional: true,
-		},
-		// Configurable int attributes.
 		"frame_work": {
-			Type:     schema.TypeInt,
-			Optional: true,
-		},
-		"cluster_type": {
 			Type:     schema.TypeInt,
 			Optional: true,
 			ForceNew: true,
 		},
-		"available_service": {
-			Type:     schema.TypeInt,
-			Optional: true,
-		},
-
-		// JSON-shaped attributes.
-		"gpu_manufacturer_list": {
-			Type:         schema.TypeString,
-			Optional:     true,
-			ValidateFunc: validation.StringIsJSON,
-		},
 		"use_case_list": {
 			Type:         schema.TypeString,
 			Optional:     true,
+			ForceNew:     true,
 			ValidateFunc: validation.StringIsJSON,
 		},
-		"component_list": {
+		"gpu_manufacturer_list": {
 			Type:         schema.TypeString,
 			Optional:     true,
+			ForceNew:     true,
 			ValidateFunc: validation.StringIsJSON,
 		},
 
-		// Computed attributes.
 		"image_id": {
 			Type:     schema.TypeString,
 			Computed: true,
 		},
-		// image_version_id is the backend-generated ID of the version currently
-		// matched by Read. If image_version exists in the backend list, it is the
-		// ID of that version; otherwise it is the ID of the latest version that
-		// Read fell back to.
-		"image_version_id": {
-			Type:     schema.TypeString,
-			Computed: true,
-		},
-		// image_version_count is the total number of versions belonging to this
-		// image collection, returned by ListImages.
 		"image_version_count": {
 			Type:     schema.TypeInt,
 			Computed: true,
 		},
-		"gmt_created": {
-			Type:     schema.TypeString,
-			Computed: true,
-		},
-		"gmt_modified": {
+		"latest_version": {
 			Type:     schema.TypeString,
 			Computed: true,
 		},
@@ -173,32 +124,18 @@ func resourceAlibabacloudStackAistudioImage() *schema.Resource {
 			Type:     schema.TypeString,
 			Computed: true,
 		},
-		"image_status": {
-			Type:     schema.TypeString,
-			Computed: true,
-		},
-		// latest_version is the version number of the most recently created
-		// version in this image collection, determined by comparing gmtCreated
-		// across all items returned by ListImageVersions. It is purely
-		// informational and helps users see when a target_version upgrade has
-		// produced a new version.
-		"latest_version": {
-			Type:     schema.TypeString,
-			Computed: true,
-		},
 	}
 
 	imageResource := &schema.Resource{
 		Timeouts: &schema.ResourceTimeout{
 			Create: schema.DefaultTimeout(30 * time.Minute),
-			Update: schema.DefaultTimeout(30 * time.Minute),
 			Delete: schema.DefaultTimeout(20 * time.Minute),
 		},
 		Schema: resourceSchema,
 	}
 	setResourceFunc(imageResource, resourceAlibabacloudStackAistudioImageCreate,
 		resourceAlibabacloudStackAistudioImageRead,
-		resourceAlibabacloudStackAistudioImageUpdate,
+		nil,
 		resourceAlibabacloudStackAistudioImageDelete)
 	return imageResource
 }
@@ -255,9 +192,29 @@ func resourceAlibabacloudStackAistudioImageCreate(d *schema.ResourceData, meta i
 	client := meta.(*connectivity.AlibabacloudStackClient)
 	aistudioService := AistudioService{client}
 
-	request, err := buildAistudioImageRequest(d)
-	if err != nil {
-		return err
+	request := map[string]interface{}{
+		"imageName":             d.Get("image_name").(string),
+		"imageVersion":          aistudioImagePlaceholderVersion,
+		"imageNamespace":        aistudioImagePlaceholderNamespace,
+		"imageRepo":             aistudioImagePlaceholderRepo,
+		"imageRepoTag":          aistudioImagePlaceholderRepoTag,
+		"imageAddress":          aistudioImagePlaceholderAddress,
+		"imageAccelerationType": 0,
+		"frameWork":             d.Get("frame_work").(int),
+	}
+	if v, ok := d.GetOk("image_desc"); ok {
+		request["imageDesc"] = v.(string)
+	}
+	for attr, wire := range aistudioImageCollectionJSONAttrs {
+		v, ok := d.GetOk(attr)
+		if !ok {
+			continue
+		}
+		value, convErr := aistudioJSONParam(attr, v.(string))
+		if convErr != nil {
+			return errmsgs.WrapError(convErr)
+		}
+		request[wire] = value
 	}
 
 	id, err := aistudioService.CreateAistudioImage(request)
@@ -266,22 +223,40 @@ func resourceAlibabacloudStackAistudioImageCreate(d *schema.ResourceData, meta i
 	}
 	d.SetId(id)
 
-	// CreateCustomImage is asynchronous. Wait until the image is visible.
-	err = resource.Retry(d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
-		_, err := aistudioService.DescribeAistudioImage(id)
+	removeErr := resource.Retry(d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
+		versions, err := aistudioService.ListAistudioImageVersions(id)
 		if err != nil {
-			if errmsgs.NotFoundError(err) {
-				return resource.RetryableError(fmt.Errorf("waiting for image to be created"))
-			}
 			return resource.NonRetryableError(err)
 		}
-		return nil
+		for _, version := range versions {
+			if fmt.Sprint(version["imageVersion"]) != aistudioImagePlaceholderVersion {
+				continue
+			}
+			versionId, _ := version["imageVersionId"].(string)
+			if versionId == "" {
+				return resource.NonRetryableError(errmsgs.Error(
+					"aistudio image %s placeholder version carries no imageVersionId", id))
+			}
+			if err := aistudioService.DeleteAistudioImageVersion(id, versionId); err != nil {
+				if errmsgs.NotFoundError(err) {
+					return nil
+				}
+				return resource.NonRetryableError(err)
+			}
+			return nil
+		}
+		return resource.RetryableError(
+			fmt.Errorf("waiting for placeholder version of aistudio image %s", id))
 	})
-	if err != nil {
-		return errmsgs.WrapErrorf(err, errmsgs.IdMsg, d.Id())
+	if removeErr != nil {
+		if delErr := aistudioService.DeleteAistudioImageCollection(id); delErr != nil {
+			log.Printf("[WARN] Failed to roll back aistudio image %s: %v", id, delErr)
+		}
+		d.SetId("")
+		return errmsgs.WrapErrorf(removeErr, errmsgs.IdMsg, id)
 	}
 
-	return nil
+	return resourceAlibabacloudStackAistudioImageRead(d, meta)
 }
 
 func resourceAlibabacloudStackAistudioImageRead(d *schema.ResourceData, meta interface{}) error {
@@ -298,191 +273,85 @@ func resourceAlibabacloudStackAistudioImageRead(d *schema.ResourceData, meta int
 		return errmsgs.WrapError(err)
 	}
 
-	for attr, wire := range aistudioImageComputedAttrs {
-		if v, ok := object[wire]; ok && v != nil {
-			if attr == "image_version_count" {
-				d.Set(attr, mustToInt(v))
-			} else {
-				d.Set(attr, fmt.Sprint(v))
-			}
+	d.Set("image_id", d.Id())
+	if v, ok := object["imageName"].(string); ok {
+		d.Set("image_name", v)
+	}
+	if v, ok := object["imageDesc"].(string); ok {
+		d.Set("image_desc", v)
+	}
+	if v, ok := object["frameWork"]; ok {
+		d.Set("frame_work", mustToInt(v))
+	}
+	for attr, wire := range aistudioImageCollectionJSONAttrs {
+		if v, ok := object[wire]; ok {
+			d.Set(attr, aistudioTagCodesJSON(v))
 		}
 	}
-	for _, attr := range []string{"image_name", "image_desc"} {
-		wire := aistudioImageStringAttrs[attr]
-		if v, ok := object[wire]; ok && v != nil {
+	for attr, wire := range aistudioImageComputedAttrs {
+		v, ok := object[wire]
+		if !ok || v == nil {
+			continue
+		}
+		if attr == "image_version_count" {
+			d.Set(attr, mustToInt(v))
+		} else {
 			d.Set(attr, fmt.Sprint(v))
 		}
 	}
-	for _, attr := range []string{"frame_work", "available_service"} {
-		wire := aistudioImageIntAttrs[attr]
-		if v, ok := object[wire]; ok && v != nil {
-			n := mustToInt(v)
-			if n != 0 {
-				d.Set(attr, n)
-			}
-		}
-	}
 
-	d.Set("image_id", d.Id())
-	if gmtCreated, ok := object["gmtCreated"]; ok && gmtCreated != nil {
-		d.Set("gmt_created", fmt.Sprint(gmtCreated))
-	}
-	if gmtModified, ok := object["gmtModified"]; ok && gmtModified != nil {
-		d.Set("gmt_modified", fmt.Sprint(gmtModified))
-	}
-
-	// ListImages returns image-level data; version-specific fields must come
-	// from ListImageVersions.
 	versions, err := aistudioService.ListAistudioImageVersions(d.Id())
 	if err != nil {
 		return errmsgs.WrapError(err)
 	}
-	if len(versions) == 0 {
-		log.Printf("[INFO] AistudioImage %s has no versions, removing it from state", d.Id())
-		d.SetId("")
-		return nil
-	}
-
-	// Version resolution strategy:
-	// 1. Try to match the user-configured image_version against the list.
-	// 2. If the configured version no longer exists (e.g. deleted by a console
-	//    operation or superseded by a target_version upgrade), fall back to the
-	//    latest version determined by gmtCreated. This keeps Terraform state
-	//    in sync with the backend and avoids a perpetual diff.
-	// 3. The latest_version computed field is always set to the newest version
-	//    regardless of which version was matched for the other fields.
-	var version map[string]interface{}
-	configuredVersion := d.Get("image_version").(string)
-	if configuredVersion != "" {
-		for _, v := range versions {
-			if vv, ok := v["imageVersion"].(string); ok && vv == configuredVersion {
-				version = v
-				break
-			}
+	if latest := findLatestAistudioImageVersion(versions); latest != nil {
+		if v, ok := latest["imageVersion"].(string); ok {
+			d.Set("latest_version", v)
 		}
 	}
-	latestVersion := findLatestAistudioImageVersion(versions)
-	if version == nil {
-		version = latestVersion
-	}
-
-	if latestVersion != nil {
-		if lv, ok := latestVersion["imageVersion"].(string); ok && lv != "" {
-			d.Set("latest_version", lv)
-		}
-	}
-
-	if version != nil {
-		for _, attr := range []string{"image_version", "image_namespace", "image_repo",
-			"image_repo_tag", "image_address", "image_size"} {
-			wire := aistudioImageStringAttrs[attr]
-			if v, ok := version[wire]; ok && v != nil {
-				d.Set(attr, fmt.Sprint(v))
-			}
-		}
-		if v, ok := version["imageVersionId"].(string); ok && v != "" {
-			d.Set("image_version_id", v)
-		}
-		if v, ok := version["imageStatus"]; ok && v != nil {
-			d.Set("image_status", fmt.Sprint(v))
-		}
-		if gpuDriver, ok := version["gpuDriver"].(map[string]interface{}); ok {
-			if tagCode, ok := gpuDriver["tagCode"].(string); ok && tagCode != "" {
-				d.Set("gpu_driver", tagCode)
-			}
-		}
-		if componentList, ok := version["componentList"].([]interface{}); ok && len(componentList) > 0 {
-			components := make([]string, 0, len(componentList))
-			for _, c := range componentList {
-				if s, ok := c.(string); ok {
-					components = append(components, s)
-				}
-			}
-			if len(components) > 0 {
-				jsonBytes, _ := json.Marshal(components)
-				d.Set("component_list", string(jsonBytes))
-			}
-		}
-	}
-
 	return nil
-}
-
-func resourceAlibabacloudStackAistudioImageUpdate(d *schema.ResourceData, meta interface{}) error {
-	client := meta.(*connectivity.AlibabacloudStackClient)
-	aistudioService := AistudioService{client}
-
-	// image_version is ForceNew, so it never changes during Update.
-	configuredVersion := d.Get("image_version").(string)
-
-	object, err := aistudioService.DescribeAistudioImageVersion(d.Id(), configuredVersion)
-	if err != nil {
-		return errmsgs.WrapError(err)
-	}
-
-	versionId, _ := object["imageVersionId"].(string)
-	if versionId == "" {
-		return errmsgs.Error("AistudioImage %s version %s missing imageVersionId", d.Id(), configuredVersion)
-	}
-
-	body := map[string]interface{}{
-		"imageId":        d.Id(),
-		"imageVersion":   configuredVersion,
-		"imageVersionId": versionId,
-	}
-	if d.HasChange("use_case_list") {
-		v, ok := d.GetOk("use_case_list")
-		if ok {
-			value, convErr := aistudioJSONParam("use_case_list", v.(string))
-			if convErr != nil {
-				return errmsgs.WrapError(convErr)
-			}
-			body["useCaseList"] = value
-		}
-	}
-
-	if len(body) <= 3 {
-		return resourceAlibabacloudStackAistudioImageRead(d, meta)
-	}
-
-	if err := aistudioService.ModifyAistudioImage(body); err != nil {
-		return errmsgs.WrapError(err)
-	}
-
-	return resourceAlibabacloudStackAistudioImageRead(d, meta)
 }
 
 func resourceAlibabacloudStackAistudioImageDelete(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*connectivity.AlibabacloudStackClient)
 	aistudioService := AistudioService{client}
 
-	// DeleteCustomImage requires imageVersionId, so first list all versions
-	// belonging to this image and delete them one by one.
-	versions, err := aistudioService.ListAistudioImageVersions(d.Id())
-	if err != nil {
+	if err := aistudioService.DeleteAistudioImageCollection(d.Id()); err != nil {
 		if errmsgs.NotFoundError(err) {
 			return nil
 		}
 		return errmsgs.WrapError(err)
 	}
-	log.Printf("[DEBUG] AistudioImage Delete found %d versions for %s", len(versions), d.Id())
+	return nil
+}
 
-	for _, version := range versions {
-		versionId, ok := version["imageVersionId"].(string)
-		if !ok || versionId == "" {
-			log.Printf("[WARN] AistudioImage version missing imageVersionId: %v", version)
-			continue
-		}
-		log.Printf("[DEBUG] AistudioImage Delete version %s of %s", versionId, d.Id())
-		if err := aistudioService.DeleteAistudioImageVersion(d.Id(), versionId); err != nil {
-			if errmsgs.NotFoundError(err) {
+// aistudioTagCodesJSON renders each backend tag as its tagCode in a JSON array,
+// which is the shape a user writes into use_case_list and gpu_manufacturer_list.
+// The backend stores these as objects carrying both tagCode and a normalised
+// tagName, so returning the raw value would never match the configuration.
+func aistudioTagCodesJSON(value interface{}) string {
+	items, ok := value.([]interface{})
+	if !ok {
+		return ""
+	}
+	codes := make([]string, 0, len(items))
+	for _, item := range items {
+		if tag, ok := item.(map[string]interface{}); ok {
+			if code, ok := tag["tagCode"].(string); ok && code != "" {
+				codes = append(codes, code)
 				continue
 			}
-			return errmsgs.WrapError(err)
+		}
+		if code, ok := item.(string); ok && code != "" {
+			codes = append(codes, code)
 		}
 	}
-
-	return nil
+	sort.Strings(codes)
+	if len(codes) == 0 {
+		return ""
+	}
+	jsonBytes, _ := json.Marshal(codes)
+	return string(jsonBytes)
 }
 
 // findLatestAistudioImageVersion returns the version with the most recent
