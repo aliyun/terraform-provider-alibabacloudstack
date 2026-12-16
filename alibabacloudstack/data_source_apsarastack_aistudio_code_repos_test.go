@@ -5,7 +5,23 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )
+
+func testAccCheckAistudioCodeReposNoNilAttr(resourceId string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[resourceId]
+		if !ok {
+			return fmt.Errorf("datasource not found in state: %s", resourceId)
+		}
+		for key, value := range rs.Primary.Attributes {
+			if value == "<nil>" {
+				return fmt.Errorf("%s.%s holds the literal %q instead of an empty value", resourceId, key, "<nil>")
+			}
+		}
+		return nil
+	}
+}
 
 func TestAccAlibabacloudStackAistudioCodeReposDataSource_basic(t *testing.T) {
 	rand := getAccTestRandInt(10000, 99999)
@@ -22,6 +38,7 @@ func TestAccAlibabacloudStackAistudioCodeReposDataSource_basic(t *testing.T) {
 			{
 				Config: testAccConfig(map[string]interface{}{}),
 				Check: resource.ComposeTestCheckFunc(
+					testAccCheckAistudioCodeReposNoNilAttr(resourceId),
 					resource.TestCheckResourceAttrSet(resourceId, "ids.#"),
 					resource.TestCheckResourceAttrSet(resourceId, "code_repos.#"),
 					resource.TestCheckResourceAttrSet(resourceId, "code_repos.0.code_repo_id"),

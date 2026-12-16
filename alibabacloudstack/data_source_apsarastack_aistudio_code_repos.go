@@ -1,7 +1,6 @@
 package alibabacloudstack
 
 import (
-	"fmt"
 	"regexp"
 
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
@@ -136,7 +135,7 @@ func dataSourceAlibabacloudStackAistudioCodeReposRead(d *schema.ResourceData, me
 					continue
 				}
 			}
-			if nameRegex != nil && !nameRegex.MatchString(fmt.Sprint(object["codeRepoName"])) {
+			if nameRegex != nil && !nameRegex.MatchString(aistudioStringField(object, "codeRepoName")) {
 				continue
 			}
 			record := newAistudioCodeRepoRecord(object)
@@ -164,14 +163,14 @@ func dataSourceAlibabacloudStackAistudioCodeReposRead(d *schema.ResourceData, me
 // newAistudioCodeRepoRecord projects one ListCodeRepo item onto the datasource output.
 func newAistudioCodeRepoRecord(object map[string]interface{}) map[string]interface{} {
 	return map[string]interface{}{
-		"id":               object["codeRepoId"],
-		"code_repo_id":     object["codeRepoId"],
-		"code_repo_name":   fmt.Sprint(object["codeRepoName"]),
-		"description":      fmt.Sprint(object["description"]),
-		"code_repo_path":   fmt.Sprint(object["codeRepoPath"]),
-		"code_repo_size":   fmt.Sprint(object["codeRepoSize"]),
-		"code_repo_type":   fmt.Sprint(object["codeRepoType"]),
-		"code_repo_source": fmt.Sprint(object["codeRepoSource"]),
-		"shared":           fmt.Sprint(object["shared"]),
+		"id":               aistudioStringField(object, "codeRepoId"),
+		"code_repo_id":     aistudioStringField(object, "codeRepoId"),
+		"code_repo_name":   aistudioStringField(object, "codeRepoName"),
+		"description":      aistudioStringField(object, "description"),
+		"code_repo_path":   aistudioStringField(object, "codeRepoPath"),
+		"code_repo_size":   aistudioStringField(object, "codeRepoSize"),
+		"code_repo_type":   aistudioStringField(object, "codeRepoType"),
+		"code_repo_source": aistudioStringField(object, "codeRepoSource"),
+		"shared":           aistudioStringField(object, "shared"),
 	}
 }
