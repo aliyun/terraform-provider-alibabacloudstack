@@ -421,6 +421,9 @@ func resourceAlibabacloudStackPolardbInstanceCreate(d *schema.ResourceData, meta
 	if v, ok := d.GetOk("param_group_id"); ok && v.(string) != "" {
 		request.QueryParams["DBParamGroupId"] = v.(string)
 	}
+	if v, ok := d.GetOk("db_cluster_security_group_name"); ok && v.(string) != "" {
+		request.QueryParams["DBClusterSecurityGroupName"] = v.(string)
+	}
 	if tde := d.Get("tde_status"); tde.(bool) && engine != "MySQL" {
 		request.QueryParams["TdeStatus"] = "1"
 		request.QueryParams["EncryptAlgorithm"] = EncryptAlgorithm
@@ -714,35 +717,15 @@ func resourceAlibabacloudStackPolardbInstanceUpdate(d *schema.ResourceData, meta
 	}
 
 	if d.HasChange("security_ips") {
-		request := client.NewCommonRequest("POST", "polardb", "2024-01-30", "ModifySecurityIps", "")
-		PolardbModifysecurityipsResponse := PolardbModifysecurityipsResponse{}
-
 		ipList := expandStringList(d.Get("security_ips").(*schema.Set).List())
 		ipstr := strings.Join(ipList[:], COMMA_SEPARATED)
 		if ipstr == "" {
 			ipstr = LOCAL_HOST_IP
 		}
-		request.QueryParams["DBInstanceId"] = d.Id()
-		request.QueryParams["SecurityIps"] = ipstr
-		if groupName := d.Get("db_cluster_security_group_name").(string); groupName != "" {
-			request.QueryParams["DBClusterSecurityGroupName"] = groupName
+		groupName := d.Get("db_cluster_security_group_name").(string)
+		if err := PolardbService.ModifyDBSecurityIps(d, client, ipstr, groupName); err != nil {
+			return errmsgs.WrapError(err)
 		}
-		bresponse, err := client.ProcessCommonRequest(request)
-		if err != nil {
-			if bresponse == nil {
-				return errmsgs.WrapErrorf(err, "Process Common Request Failed")
-			}
-			errmsg := errmsgs.GetBaseResponseErrorMessage(bresponse.BaseResponse)
-			return errmsgs.WrapErrorf(err, errmsgs.RequestV1ErrorMsg,
-				"alibabacloudstack_polardb_db_instance", "ModifySecurityIps", request.GetActionName(), errmsgs.AlibabacloudStackSdkGoERROR, errmsg)
-		}
-
-		err = json.Unmarshal(bresponse.GetHttpContentBytes(), &PolardbModifysecurityipsResponse)
-		if err != nil {
-			return errmsgs.WrapErrorf(err, errmsgs.DefaultErrorMsg,
-				"alibabacloudstack_polardb_db_instance", "ModifySecurityIps", errmsgs.AlibabacloudStackSdkGoERROR)
-		}
-
 	}
 
 	if d.HasChange("tde_status") && d.Get("tde_status").(bool) && engine == "MySQL" {

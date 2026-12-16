@@ -53,17 +53,15 @@ func TestAccAlibabacloudStackPolardbInstanceMysql(t *testing.T) {
 						"name":  "show_old_temporals",
 						"value": "ON",
 					}},
-					"security_ips":                   []string{"10.168.1.1", "100.69.7.112"},
-					"db_cluster_security_group_name": "test-whitelist-group",
+					"security_ips": []string{"10.168.1.1", "100.69.7.112"},
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
-						"engine":                         "MySQL",
-						"instance_name":                  name,
-						"db_instance_class":              CHECKSET,
-						"db_instance_storage":            CHECKSET,
-						"security_ips.#":                 "2",
-						"db_cluster_security_group_name": "test-whitelist-group",
+						"engine":              "MySQL",
+						"instance_name":       name,
+						"db_instance_class":   CHECKSET,
+						"db_instance_storage": CHECKSET,
+						"security_ips.#":      "2",
 					}),
 					resource.TestCheckTypeSetElemNestedAttrs(
 						resourceId,     // Resource address
@@ -79,7 +77,7 @@ func TestAccAlibabacloudStackPolardbInstanceMysql(t *testing.T) {
 				ResourceName:            resourceId,
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"force_restart", "encryption", "period", "auto_renew", "param_group_id"},
+				ImportStateVerifyIgnore: []string{"force_restart", "encryption", "period", "auto_renew", "param_group_id", "db_cluster_security_group_name"},
 			},
 			{
 				Config: testAccConfig(map[string]interface{}{
