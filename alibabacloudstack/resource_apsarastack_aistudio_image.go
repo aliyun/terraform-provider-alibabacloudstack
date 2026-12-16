@@ -17,16 +17,17 @@ import (
 // aistudioImageStringAttrs maps the String-typed schema attributes onto their
 // wire names for CreateCustomImage.
 var aistudioImageStringAttrs = map[string]string{
-	"image_name":      "imageName",
-	"image_version":   "imageVersion",
-	"image_desc":      "imageDesc",
-	"image_namespace": "imageNamespace",
-	"image_repo":      "imageRepo",
-	"image_repo_tag":  "imageRepoTag",
-	"image_address":   "imageAddress",
-	"gpu_driver":      "gpuDriver",
-	"image_size":      "imageSize",
-	"target_version":  "targetVersion",
+	"image_name":          "imageName",
+	"image_version":       "imageVersion",
+	"image_desc":          "imageDesc",
+	"image_namespace":     "imageNamespace",
+	"image_repo":          "imageRepo",
+	"image_repo_tag":      "imageRepoTag",
+	"image_address":       "imageAddress",
+	"gpu_driver":          "gpuDriver",
+	"gpu_hardware_driver": "gpuHardwareDriver",
+	"image_size":          "imageSize",
+	"target_version":      "targetVersion",
 }
 
 // aistudioImageIntAttrs maps the Integer-typed schema attributes.
@@ -55,6 +56,14 @@ var aistudioImageComputedAttrs = map[string]string{
 var aistudioImageCollectionJSONAttrs = map[string]string{
 	"use_case_list":         "useCaseList",
 	"gpu_manufacturer_list": "gpuManufacturerList",
+	"archs":                 "archs",
+}
+
+// aistudioImageCollectionListAttrs holds the collection-scoped attributes that
+// ListImages returns as plain strings instead of tag objects.
+var aistudioImageCollectionListAttrs = map[string]string{
+	"image_usage":       "imageUsage",
+	"image_usage_label": "imageUsageLabel",
 }
 
 // CreateCustomImage cannot produce a version-less collection: the backend rejects
@@ -95,6 +104,24 @@ func resourceAlibabacloudStackAistudioImage() *schema.Resource {
 			ValidateFunc: validation.StringIsJSON,
 		},
 		"gpu_manufacturer_list": {
+			Type:         schema.TypeString,
+			Optional:     true,
+			ForceNew:     true,
+			ValidateFunc: validation.StringIsJSON,
+		},
+		"archs": {
+			Type:         schema.TypeString,
+			Optional:     true,
+			ForceNew:     true,
+			ValidateFunc: validation.StringIsJSON,
+		},
+		"image_usage": {
+			Type:         schema.TypeString,
+			Optional:     true,
+			ForceNew:     true,
+			ValidateFunc: validation.StringIsJSON,
+		},
+		"image_usage_label": {
 			Type:         schema.TypeString,
 			Optional:     true,
 			ForceNew:     true,
@@ -203,16 +230,20 @@ func resourceAlibabacloudStackAistudioImageCreate(d *schema.ResourceData, meta i
 	if v, ok := d.GetOk("image_desc"); ok {
 		request["imageDesc"] = v.(string)
 	}
-	for attr, wire := range aistudioImageCollectionJSONAttrs {
-		v, ok := d.GetOk(attr)
-		if !ok {
-			continue
+	for _, attrs := range []map[string]string{
+		aistudioImageCollectionJSONAttrs, aistudioImageCollectionListAttrs,
+	} {
+		for attr, wire := range attrs {
+			v, ok := d.GetOk(attr)
+			if !ok {
+				continue
+			}
+			value, convErr := aistudioJSONParam(attr, v.(string))
+			if convErr != nil {
+				return errmsgs.WrapError(convErr)
+			}
+			request[wire] = value
 		}
-		value, convErr := aistudioJSONParam(attr, v.(string))
-		if convErr != nil {
-			return errmsgs.WrapError(convErr)
-		}
-		request[wire] = value
 	}
 
 	id, err := aistudioService.CreateAistudioImage(request)
@@ -284,6 +315,11 @@ func resourceAlibabacloudStackAistudioImageRead(d *schema.ResourceData, meta int
 	for attr, wire := range aistudioImageCollectionJSONAttrs {
 		if v, ok := object[wire]; ok {
 			d.Set(attr, aistudioTagCodesJSON(v))
+		}
+	}
+	for attr, wire := range aistudioImageCollectionListAttrs {
+		if v, ok := object[wire]; ok {
+			d.Set(attr, aistudioStringListJSON(v))
 		}
 	}
 	for attr, wire := range aistudioImageComputedAttrs {
@@ -361,6 +397,41 @@ func aistudioCollectionTagsParam(raw string) (interface{}, error) {
 		return []interface{}{}, nil
 	}
 	return aistudioJSONParam("use_case_list", raw)
+}
+
+// aistudioTagCodeValue returns the tagCode the backend stores for a single tag
+// attribute such as gpuDriver, matching the value a configuration supplies.
+func aistudioTagCodeValue(value interface{}) string {
+	if tag, ok := value.(map[string]interface{}); ok {
+		code, _ := tag["tagCode"].(string)
+		return code
+	}
+	if value == nil {
+		return ""
+	}
+	return fmt.Sprint(value)
+}
+
+// aistudioStringListJSON renders a backend string array as the sorted JSON array
+// a configuration writes, so a reordered response cannot plan a replacement of a
+// ForceNew attribute.
+func aistudioStringListJSON(value interface{}) string {
+	items, ok := value.([]interface{})
+	if !ok {
+		return ""
+	}
+	entries := make([]string, 0, len(items))
+	for _, item := range items {
+		if s, ok := item.(string); ok && s != "" {
+			entries = append(entries, s)
+		}
+	}
+	sort.Strings(entries)
+	if len(entries) == 0 {
+		return ""
+	}
+	jsonBytes, _ := json.Marshal(entries)
+	return string(jsonBytes)
 }
 
 // aistudioTagCodesJSON renders each backend tag as its tagCode in a JSON array,

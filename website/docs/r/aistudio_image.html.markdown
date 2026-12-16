@@ -40,7 +40,10 @@ resource "alibabacloudstack_aistudio_image_version" "example" {
 * `image_desc` - (Optional) The description of the image collection. Length is between 0 and 256 characters. Updated in place.
 * `frame_work` - (Optional, ForceNew) The framework the collection is registered under. Immutable after creation, so changing it recreates the collection.
 * `use_case_list` - (Optional) A JSON array of use-case tag codes, for example `["inference","training"]`. The backend stores each entry as an object carrying `tagCode` and a normalised `tagName`. Updated in place; omitting the attribute clears the stored tags. Only tag codes already registered in the environment survive - unknown codes are dropped without an error, because the tag dictionary action `ListTags` is not exposed on the POP gateway.
-* `gpu_manufacturer_list` - (Optional, ForceNew) A JSON array of GPU manufacturer tag codes, for example `["NVIDIA"]`. Immutable after creation, so changing it recreates the collection.
+* `gpu_manufacturer_list` - (Optional, ForceNew) A JSON array of GPU manufacturer tag codes, for example `["NVIDIA"]`. The console lists them under **Chip Manufacturer** and its own candidate set is `NVIDIA`, `HYGON`, `HUAWEI_Ascend`, `KUN_LUN_XIN`, `APG` and `CPU`. Immutable after creation, so changing it recreates the collection.
+* `archs` - (Optional, ForceNew) A JSON array of CPU architectures, for example `["AMD64"]` or `["ARM64"]`. Shown as **CPU Architecture**. Stored as tags, so an unregistered value is dropped silently. Immutable after creation.
+* `image_usage` - (Optional, ForceNew) A JSON array of application scenarios, for example `["training"]`. The console offers `training`, `inference` and `quantization` under **Scenario**. Immutable after creation.
+* `image_usage_label` - (Optional, ForceNew) A JSON array of free-form feature labels, for example `["label-x"]`, shown as **Feature Tag**. Immutable after creation.
 
 ## Attributes Reference
 

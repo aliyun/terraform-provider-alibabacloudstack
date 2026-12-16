@@ -159,6 +159,9 @@ func TestAccAlibabacloudStackAistudioImage_acr(t *testing.T) {
 					"frame_work":            1,
 					"use_case_list":         TfRawString(`jsonencode(["inference","training"])`),
 					"gpu_manufacturer_list": TfRawString(`jsonencode(["NVIDIA"])`),
+					"archs":                 TfRawString(`jsonencode(["AMD64"])`),
+					"image_usage":           TfRawString(`jsonencode(["training"])`),
+					"image_usage_label":     TfRawString(`jsonencode(["label-x"])`),
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
@@ -167,6 +170,9 @@ func TestAccAlibabacloudStackAistudioImage_acr(t *testing.T) {
 						"frame_work":            "1",
 						"use_case_list":         `["inference","training"]`,
 						"gpu_manufacturer_list": `["NVIDIA"]`,
+						"archs":                 `["AMD64"]`,
+						"image_usage":           `["training"]`,
+						"image_usage_label":     `["label-x"]`,
 					}),
 				),
 			},

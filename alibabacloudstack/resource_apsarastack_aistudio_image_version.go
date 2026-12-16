@@ -1,10 +1,8 @@
 package alibabacloudstack
 
 import (
-	"encoding/json"
 	"fmt"
 	"log"
-	"sort"
 	"time"
 
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
@@ -56,6 +54,18 @@ func resourceAlibabacloudStackAistudioImageVersion() *schema.Resource {
 			Optional:     true,
 			ForceNew:     true,
 			ValidateFunc: validation.StringIsJSON,
+		},
+		"gpu_driver": {
+			Type:         schema.TypeString,
+			Optional:     true,
+			ForceNew:     true,
+			ValidateFunc: validation.StringLenBetween(0, 128),
+		},
+		"gpu_hardware_driver": {
+			Type:         schema.TypeString,
+			Optional:     true,
+			ForceNew:     true,
+			ValidateFunc: validation.StringLenBetween(0, 128),
 		},
 
 		"image_version_id": {
@@ -182,23 +192,14 @@ func resourceAlibabacloudStackAistudioImageVersionRead(d *schema.ResourceData, m
 	if v, ok := object["imageStatus"]; ok && v != nil {
 		d.Set("image_status", fmt.Sprint(v))
 	}
-	// The backend reorders componentList, so the values are sorted before being
-	// written back. Without this a correctly configured resource would plan a
-	// recreation on every run, because component_list is ForceNew.
-	if componentList, ok := object["componentList"].([]interface{}); ok {
-		components := make([]string, 0, len(componentList))
-		for _, c := range componentList {
-			if s, ok := c.(string); ok && s != "" {
-				components = append(components, s)
-			}
-		}
-		sort.Strings(components)
-		if len(components) == 0 {
-			d.Set("component_list", "")
-		} else {
-			jsonBytes, _ := json.Marshal(components)
-			d.Set("component_list", string(jsonBytes))
-		}
+	if v, ok := object["componentList"]; ok {
+		d.Set("component_list", aistudioStringListJSON(v))
+	}
+	if v, ok := object["gpuDriver"]; ok {
+		d.Set("gpu_driver", aistudioTagCodeValue(v))
+	}
+	if v, ok := object["gpuHardwareDriver"]; ok {
+		d.Set("gpu_hardware_driver", aistudioTagCodeValue(v))
 	}
 
 	return nil

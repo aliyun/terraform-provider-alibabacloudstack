@@ -11,9 +11,11 @@ description: |-
 
 Provides a single **version** inside an AI Studio image collection. The collection itself, and its collection-scoped attributes, are managed by [`alibabacloudstack_aistudio_image`](https://www.terraform.io/docs/providers/alibabacloudstack/r/aistudio_image.html).
 
-~> **NOTE:** The backend cannot modify an existing version. When `UpdateCustomImage` is sent with `imageVersion`/`imageVersionId` it takes its version branch, which accepts every attribute of a version, returns success, changes none of them, and additionally clears `component_list` - even though the same action does persist changes when those two keys are omitted, as `alibabacloudstack_aistudio_image` relies on. This resource therefore has **no update support**: every argument is `ForceNew`, and editing any one of them destroys the version and creates a new one.
+~> **NOTE:** No attribute of an existing version can be changed. When `UpdateCustomImage` is sent with `imageVersion`/`imageVersionId` it takes its version branch, which accepts every attribute of a version, returns success, changes none of them, and additionally clears `component_list` and `gpu_driver` on the way - even though the same action does persist changes when those two keys are omitted, as `alibabacloudstack_aistudio_image` relies on. This resource therefore has **no update support**: every argument is `ForceNew`, and editing any one of them destroys the version and creates a new one.
 
-~> **NOTE:** `component_list` is version-scoped: `ListImages` returns no `componentList` key at all, while `ListImageVersions` reports it per version. Entries must be plain strings - the ASCM console collects a component name together with a component version, but sending objects makes the backend fail with `Cannot deserialize value of type java.util.ArrayList<Object> from Object value`. Any name is accepted when the version is created, and the backend may return the accepted names in a different order than submitted, so Terraform sorts them before writing to state.
+~> **NOTE:** The version number itself is the one thing the backend can rename in place: the ASCM console submits `UpdateCustomImage` with `imageVersion` set to the current value and `targetVersion` set to the new one, and the `image_version_id` is preserved. Terraform does not implement that path yet, so changing `image_version` still recreates the version.
+
+~> **NOTE:** `component_list` is version-scoped: `ListImages` returns no `componentList` key at all, while `ListImageVersions` reports it per version. Entries must be plain strings - the ASCM console collects a component name together with a component version and submits them colon-joined (`"PyTorch:2.1.0"`), but sending objects makes the backend fail with `Cannot deserialize value of type java.util.ArrayList<Object> from Object value`. Only component names the environment already knows survive: a registered name persists in either form, while an unknown one such as `"compX:2.3"` is dropped without an error, because the tag dictionary is not exposed on the POP gateway. The backend may also return the accepted names in a different order than submitted, so Terraform sorts them before writing to state.
 
 ## Example Usage
 
@@ -44,7 +46,9 @@ resource "alibabacloudstack_aistudio_image_version" "example" {
 * `image_repo_tag` - (Required, ForceNew) The repository tag of the image.
 * `image_address` - (Required, ForceNew) The full registry address of the image.
 * `image_size` - (Optional, ForceNew) The size of the image.
-* `component_list` - (Optional, ForceNew) A JSON array of component strings, for example `["component-a"]` or `["component-a:1.2.3"]`. The ASCM console collects a component name and version in one row and submits them joined by a colon, so `"name:version"` is the form the backend expects for versioned components. Objects such as `{"name": "...", "version": "..."}` are rejected by the backend.
+* `component_list` - (Optional, ForceNew) A JSON array of component strings, for example `["component-a"]` or `["component-a:1.2.3"]`. The ASCM console collects a component name and version in one row and submits them joined by a colon. Objects such as `{"name": "...", "version": "..."}` are rejected by the backend.
+* `gpu_driver` - (Optional, ForceNew) The AI computing toolkit, shown as **AI Computing Toolkit** in the console, written as `<type>_<version>` where the type is one of `CUDA`, `CANN` or `DTK`, for example `"CUDA_12.1"`. The backend stores it as a tag and returns its `tagCode`, so the value round-trips unchanged.
+* `gpu_hardware_driver` - (Optional, ForceNew) The hardware driver the console collects as a name plus a version. The console concatenates the two without a separator when submitting, so a value of `"gpu2.0"` corresponds to name `gpu` and version `2.0`. It round-trips as a tag `tagCode`.
 
 ## Attributes Reference
 
