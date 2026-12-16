@@ -45,7 +45,6 @@ func TestAccAlibabacloudStackPolardbInstanceMysql(t *testing.T) {
 					"engine_version":           "${local.polardb_instance_type_0.engine_version}",
 					"db_instance_class":        "${local.polardb_instance_type_0.id}",
 					"db_instance_storage":      "${local.polardb_instance_type_0.storage_min}",
-					"param_group_id":           "${alibabacloudstack_polardb_parameter_group.default.id}",
 					"zone_id":                  "${data.alibabacloudstack_zones.default.zones[0].id}",
 					"instance_name":            name,
 					"db_instance_storage_type": "${local.polardb_instance_type_0.storage_type}",
@@ -54,15 +53,17 @@ func TestAccAlibabacloudStackPolardbInstanceMysql(t *testing.T) {
 						"name":  "show_old_temporals",
 						"value": "ON",
 					}},
-					"security_ips": []string{"10.168.1.1", "100.69.7.112"},
+					"security_ips":                   []string{"10.168.1.1", "100.69.7.112"},
+					"db_cluster_security_group_name": "test-whitelist-group",
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
-						"engine":              "MySQL",
-						"instance_name":       name,
-						"db_instance_class":   CHECKSET,
-						"db_instance_storage": CHECKSET,
-						"security_ips.#":      "2",
+						"engine":                         "MySQL",
+						"instance_name":                  name,
+						"db_instance_class":              CHECKSET,
+						"db_instance_storage":            CHECKSET,
+						"security_ips.#":                 "2",
+						"db_cluster_security_group_name": "test-whitelist-group",
 					}),
 					resource.TestCheckTypeSetElemNestedAttrs(
 						resourceId,     // Resource address
@@ -78,7 +79,7 @@ func TestAccAlibabacloudStackPolardbInstanceMysql(t *testing.T) {
 				ResourceName:            resourceId,
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"force_restart", "encryption", "period", "auto_renew", "param_group_id"},
+				ImportStateVerifyIgnore: []string{"force_restart", "encryption", "period", "auto_renew", "param_group_id", "db_cluster_security_group_name"},
 			},
 			{
 				Config: testAccConfig(map[string]interface{}{
@@ -155,7 +156,7 @@ func TestAccAlibabacloudStackPolardbInstanceMysql(t *testing.T) {
 			},
 			{
 				Config: testAccConfig(map[string]interface{}{
-					"encryption_key": "${alibabacloudstack_kms_key.key.id}",
+					"encryption_key": "${alibabacloudstack_kms_key.key[0].id}",
 					"tde_status":     true,
 				}),
 				Check: resource.ComposeTestCheckFunc(
