@@ -537,6 +537,26 @@ func testAccPreCheckKmsServer(t *testing.T) {
 	}
 }
 
+// kmsCachedProvider returns a provider whose configured client is built once and reused
+// by every later Configure call. The SDK reconfigures the provider for each test step,
+// and each fresh client probes the KMS POP gateway on its own, which is where dozens of
+// ListKeys(PageSize=1) calls in one case come from.
+//
+// Reusing the meta assumes the provider block is identical across the steps of a case;
+// the KMS cases all take their settings from the environment, so that holds here.
+func kmsCachedProvider() *schema.Provider {
+	provider := Provider()
+	configure := provider.ConfigureFunc
+	var once sync.Once
+	var meta interface{}
+	var configureErr error
+	provider.ConfigureFunc = func(d *schema.ResourceData) (interface{}, error) {
+		once.Do(func() { meta, configureErr = configure(d) })
+		return meta, configureErr
+	}
+	return provider
+}
+
 // kmsDataGatewayProvider returns a provider cleared of its KMS POP endpoint after
 // configuration, forcing KMS calls onto the data gateway. The same instance is returned
 // for resource checks, which otherwise would read back through the POP provider.
@@ -544,15 +564,17 @@ func testAccPreCheckKmsServer(t *testing.T) {
 func kmsDataGatewayProvider() *schema.Provider {
 	provider := Provider()
 	configure := provider.ConfigureFunc
+	var once sync.Once
+	var meta interface{}
+	var configureErr error
 	provider.ConfigureFunc = func(d *schema.ResourceData) (interface{}, error) {
-		meta, err := configure(d)
-		if err != nil {
-			return meta, err
-		}
-		if client, ok := meta.(*connectivity.AlibabacloudStackClient); ok {
-			client.Config.Endpoints[connectivity.KmsCode] = ""
-		}
-		return meta, nil
+		once.Do(func() {
+			meta, configureErr = configure(d)
+			if client, ok := meta.(*connectivity.AlibabacloudStackClient); ok {
+				client.Config.Endpoints[connectivity.KmsCode] = ""
+			}
+		})
+		return meta, configureErr
 	}
 	return provider
 }

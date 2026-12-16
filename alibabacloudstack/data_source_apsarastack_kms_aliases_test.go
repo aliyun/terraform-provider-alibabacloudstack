@@ -88,6 +88,10 @@ func testKmsAliasesDataSourceCase(t *testing.T, dataGateway bool) {
 		kmsCipherCheckInfo.Providers = map[string]*schema.Provider{
 			"alibabacloudstack": kmsDataGatewayProvider(),
 		}
+	} else {
+		kmsCipherCheckInfo.Providers = map[string]*schema.Provider{
+			"alibabacloudstack": kmsCachedProvider(),
+		}
 	}
 
 	kmsCipherCheckInfo.dataSourceTestCheck(t, 0, NameRegexConf, idsConf, allConf)
