@@ -11,9 +11,7 @@ description: |-
 
 Provides a single **version** inside an AI Studio image collection. The collection itself, and its collection-scoped attributes, are managed by [`alibabacloudstack_aistudio_image`](https://www.terraform.io/docs/providers/alibabacloudstack/r/aistudio_image.html).
 
-~> **NOTE:** No attribute of an existing version can be changed. When `UpdateCustomImage` is sent with `imageVersion`/`imageVersionId` it takes its version branch, which accepts every attribute of a version, returns success, changes none of them, and additionally clears `component_list` and `gpu_driver` on the way - even though the same action does persist changes when those two keys are omitted, as `alibabacloudstack_aistudio_image` relies on. This resource therefore has **no update support**: every argument is `ForceNew`, and editing any one of them destroys the version and creates a new one.
-
-~> **NOTE:** The version number itself is the one thing the backend can rename in place: the ASCM console submits `UpdateCustomImage` with `imageVersion` set to the current value and `targetVersion` set to the new one, and the `image_version_id` is preserved. Terraform does not implement that path yet, so changing `image_version` still recreates the version.
+~> **NOTE:** Only the version number can be changed on an existing version. `image_version` is renamed in place through `UpdateCustomImage`, which locates the row with `imageVersion` and carries the new number in `targetVersion`; the `image_version_id` is preserved, and `component_list` and `gpu_driver` survive the rename. Every other argument is `ForceNew`, because sending it together with the version locator makes the backend take its version branch, which accepts the request, changes nothing and clears `component_list` and `gpu_driver` on the way - unlike the collection branch, which does persist changes and is what [`alibabacloudstack_aistudio_image`](https://www.terraform.io) relies on.
 
 ~> **NOTE:** `component_list` is version-scoped: `ListImages` returns no `componentList` key at all, while `ListImageVersions` reports it per version. Entries must be plain strings - the ASCM console collects a component name together with a component version and submits them colon-joined (`"PyTorch:2.1.0"`), but sending objects makes the backend fail with `Cannot deserialize value of type java.util.ArrayList<Object> from Object value`. Only component names the environment already knows survive: a registered name persists in either form, while an unknown one such as `"compX:2.3"` is dropped without an error, because the tag dictionary is not exposed on the POP gateway. The backend may also return the accepted names in a different order than submitted, so Terraform sorts them before writing to state.
 
@@ -40,7 +38,7 @@ resource "alibabacloudstack_aistudio_image_version" "example" {
 ## Argument Reference
 
 * `image_id` - (Required, ForceNew) The ID of the image collection this version belongs to.
-* `image_version` - (Required, ForceNew) The version number. Part of the resource ID, so changing it creates a new version.
+* `image_version` - (Required) The version number, part of the resource ID. Changing it renames the existing version in place and keeps its `image_version_id`.
 * `image_namespace` - (Required, ForceNew) The namespace of the image. For an ACR image this must be an existing namespace in Alibaba Cloud Container Registry (ACR) or Container Registry Enterprise Edition (ACR-EE); the backend validates it against the CR service.
 * `image_repo` - (Required, ForceNew) The repository name of the image.
 * `image_repo_tag` - (Required, ForceNew) The repository tag of the image.
@@ -63,6 +61,7 @@ The following attributes are exported:
 The `timeouts` block allows you to specify [timeouts](https://www.terraform.io/docs/configuration/resources.html#timeouts) for certain actions:
 
 * `create` - (Defaults to 30 mins) Used when creating the image version.
+* `update` - (Defaults to 10 mins) Used when renaming the image version.
 * `delete` - (Defaults to 20 mins) Used when deleting the image version.
 
 ## Import

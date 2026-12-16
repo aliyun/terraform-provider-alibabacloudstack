@@ -6,6 +6,7 @@ import (
 
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )
 
 func TestAccAlibabacloudStackAistudioImageVersion_basic(t *testing.T) {
@@ -66,10 +67,8 @@ func TestAccAlibabacloudStackAistudioImageVersion_basic(t *testing.T) {
 	})
 }
 
-// TestAccAlibabacloudStackAistudioImageVersion_update covers the replace path.
-// UpdateCustomImage accepts these attributes but changes none of them, so every
-// version attribute is ForceNew and any edit must recreate the version instead
-// of updating it in place.
+// Every attribute but image_version replaces the version; image_version alone is
+// renamed in place through targetVersion, which keeps the image_version_id.
 func TestAccAlibabacloudStackAistudioImageVersion_update(t *testing.T) {
 	rand := getAccTestRandInt(10000, 99999)
 	name := fmt.Sprintf("tf-testacc-aistudio-image-%d", rand)
@@ -83,6 +82,29 @@ func TestAccAlibabacloudStackAistudioImageVersion_update(t *testing.T) {
 	rac := resourceAttrCheckInit(rc, ra)
 	testAccCheck := rac.resourceAttrMapUpdateSet()
 	testAccConfig := resourceTestAccConfigFunc(resourceId, name, aistudioImageVersionBasicdependence)
+
+	var versionIdBeforeRename string
+	recordVersionId := resource.TestCheckFunc(func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[resourceId]
+		if !ok {
+			return fmt.Errorf("aistudio image version %s missing from state", resourceId)
+		}
+		versionIdBeforeRename = rs.Primary.Attributes["image_version_id"]
+		if versionIdBeforeRename == "" {
+			return fmt.Errorf("image_version_id was not populated before the rename")
+		}
+		return nil
+	})
+	checkSameVersionId := resource.TestCheckFunc(func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[resourceId]
+		if !ok {
+			return fmt.Errorf("aistudio image version %s missing from state", resourceId)
+		}
+		if got := rs.Primary.Attributes["image_version_id"]; got != versionIdBeforeRename {
+			return fmt.Errorf("rename recreated the version: %s -> %s", versionIdBeforeRename, got)
+		}
+		return nil
+	})
 
 	ResourceTest(t, resource.TestCase{
 		PreCheck: func() {
@@ -120,6 +142,7 @@ func TestAccAlibabacloudStackAistudioImageVersion_update(t *testing.T) {
 					"image_address":   "registry.cn-neimeng-236e-d01.env236.cloud.arm.com/test-ns/test-repo:v3",
 					"image_size":      "20",
 					"component_list":  TfRawString(`jsonencode(["comp-a","comp-b"])`),
+					"gpu_driver":      "CUDA_12.1",
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
@@ -127,7 +150,24 @@ func TestAccAlibabacloudStackAistudioImageVersion_update(t *testing.T) {
 						"image_repo_tag": "v3",
 						"image_size":     "20",
 						"component_list": `["comp-a","comp-b"]`,
+						"gpu_driver":     "CUDA_12.1",
 					}),
+					recordVersionId,
+				),
+			},
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"image_version": "v4.0.0",
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"image_version":  "v4.0.0",
+						"image_repo_tag": "v3",
+						"image_size":     "20",
+						"component_list": `["comp-a","comp-b"]`,
+						"gpu_driver":     "CUDA_12.1",
+					}),
+					checkSameVersionId,
 				),
 			},
 		},

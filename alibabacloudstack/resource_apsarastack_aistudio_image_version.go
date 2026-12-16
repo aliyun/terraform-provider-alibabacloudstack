@@ -22,7 +22,6 @@ func resourceAlibabacloudStackAistudioImageVersion() *schema.Resource {
 		"image_version": {
 			Type:     schema.TypeString,
 			Required: true,
-			ForceNew: true,
 		},
 		"image_namespace": {
 			Type:     schema.TypeString,
@@ -81,15 +80,16 @@ func resourceAlibabacloudStackAistudioImageVersion() *schema.Resource {
 	versionResource := &schema.Resource{
 		Timeouts: &schema.ResourceTimeout{
 			Create: schema.DefaultTimeout(30 * time.Minute),
+			Update: schema.DefaultTimeout(10 * time.Minute),
 			Delete: schema.DefaultTimeout(20 * time.Minute),
 		},
 		Schema: resourceSchema,
 	}
-	// UpdateCustomImage accepts every field but changes none of them, and it wipes
-	// componentList on the way, so this resource exposes no update path at all.
+	// UpdateCustomImage reaches the version only to rename it, so this resource
+	// updates in place for image_version and keeps ForceNew on everything else.
 	setResourceFunc(versionResource, resourceAlibabacloudStackAistudioImageVersionCreate,
 		resourceAlibabacloudStackAistudioImageVersionRead,
-		nil,
+		resourceAlibabacloudStackAistudioImageVersionUpdate,
 		resourceAlibabacloudStackAistudioImageVersionDelete)
 	return versionResource
 }
@@ -209,6 +209,61 @@ func resourceAlibabacloudStackAistudioImageVersionRead(d *schema.ResourceData, m
 // The collection itself belongs to alicloud_stack_aistudio_image, so it stays
 // behind with imageVersionCount reduced by one even when this was the last
 // version; Terraform's dependency graph destroys the collection afterwards.
+// Renaming carries the new number in targetVersion while imageVersion still
+// holds the current one, which is how the ASCM console performs it. Swapping the
+// two makes the backend look up the new number as if it already existed and
+// reject the call with "The resource does not exist".
+func resourceAlibabacloudStackAistudioImageVersionUpdate(d *schema.ResourceData, meta interface{}) error {
+	client := meta.(*connectivity.AlibabacloudStackClient)
+	aistudioService := AistudioService{client}
+
+	if !d.HasChange("image_version") {
+		return resourceAlibabacloudStackAistudioImageVersionRead(d, meta)
+	}
+
+	imageId, _, err := parseAistudioImageVersionId(d.Id())
+	if err != nil {
+		return err
+	}
+	previous, current := d.GetChange("image_version")
+	previousVersion, _ := previous.(string)
+	newVersion, _ := current.(string)
+	// setResourceFunc runs Update straight after Create, where there is no previous
+	// version to rename away from.
+	if previousVersion == "" || previousVersion == newVersion {
+		return resourceAlibabacloudStackAistudioImageVersionRead(d, meta)
+	}
+
+	if err := aistudioService.ModifyAistudioImage(map[string]interface{}{
+		"imageId":       imageId,
+		"imageVersion":  previousVersion,
+		"targetVersion": newVersion,
+	}); err != nil {
+		return errmsgs.WrapErrorf(err, errmsgs.IdMsg, imageId+":"+previousVersion)
+	}
+
+	d.SetId(imageId + ":" + newVersion)
+
+	err = resource.Retry(d.Timeout(schema.TimeoutUpdate), func() *resource.RetryError {
+		obj, err := aistudioService.DescribeAistudioImageVersion(imageId, newVersion)
+		if err != nil {
+			if errmsgs.NotFoundError(err) {
+				return resource.RetryableError(fmt.Errorf(
+					"waiting for aistudio image version %s to be renamed", newVersion))
+			}
+			return resource.NonRetryableError(err)
+		}
+		log.Printf("[DEBUG] AistudioImageVersion %s renamed from %s, id=%v",
+			newVersion, previousVersion, obj["imageVersionId"])
+		return nil
+	})
+	if err != nil {
+		return errmsgs.WrapErrorf(err, errmsgs.IdMsg, d.Id())
+	}
+
+	return resourceAlibabacloudStackAistudioImageVersionRead(d, meta)
+}
+
 func resourceAlibabacloudStackAistudioImageVersionDelete(d *schema.ResourceData, meta interface{}) error {
 	client := meta.(*connectivity.AlibabacloudStackClient)
 	aistudioService := AistudioService{client}
