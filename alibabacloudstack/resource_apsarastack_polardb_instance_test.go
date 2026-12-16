@@ -42,7 +42,7 @@ func TestAccAlibabacloudStackPolardbInstanceMysql(t *testing.T) {
 				Config: testAccConfig(map[string]interface{}{
 					"cpu_type":                 "${local.polardb_instance_type_0.cpu_type}",
 					"engine":                   "${local.polardb_instance_type_0.engine}",
-					"engine_version":           "${local.polardb_instance_type_0.engine_version}",
+					"engine_version":           "8.0",
 					"db_instance_class":        "${local.polardb_instance_type_0.id}",
 					"db_instance_storage":      "${local.polardb_instance_type_0.storage_min}",
 					"zone_id":                  "${data.alibabacloudstack_zones.default.zones[0].id}",
@@ -157,9 +157,60 @@ func TestAccAlibabacloudStackPolardbInstanceMysql(t *testing.T) {
 					"encryption_key": "${alibabacloudstack_kms_key.key[0].id}",
 					"tde_status":     true,
 				}),
+				Destroy: false,
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
 						"tde_status": "true",
+					}),
+				),
+			},
+		},
+	})
+}
+
+func TestAccAlibabacloudStackPolardbInstanceMysql80Only(t *testing.T) {
+	var instance *PolardbDescribedbinstancesResponse
+
+	resourceId := "alibabacloudstack_polardb_dbinstance.default"
+	ra := resourceAttrInit(resourceId, PolardbinstanceBasicMap)
+	rc := resourceCheckInitWithDescribeMethod(resourceId, &instance, func() interface{} {
+		return &PolardbService{testAccProvider.Meta().(*connectivity.AlibabacloudStackClient)}
+	}, "Describedbinstances")
+	rac := resourceAttrCheckInit(rc, ra)
+
+	testAccCheck := rac.resourceAttrMapUpdateSet()
+	rand := getAccTestRandInt(10000, 99999)
+	name := fmt.Sprintf("tf_polardb_mysql80_%d", rand)
+	testAccConfig := resourceTestAccConfigFunc(resourceId, name, resourcePolardbInstanceClassicConfigDependence("MySQL"))
+	ResourceTest(t, resource.TestCase{
+		PreCheck: func() {
+			testAccPreCheck(t, resourceId)
+		},
+		IDRefreshName: resourceId,
+		Providers:     testAccProviders,
+		CheckDestroy:  nil,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"cpu_type":                 "${local.polardb_instance_type_0.cpu_type}",
+					"engine":                   "${local.polardb_instance_type_0.engine}",
+					"engine_version":           "8.0",
+					"db_instance_class":        "${local.polardb_instance_type_0.id}",
+					"db_instance_storage":      "${local.polardb_instance_type_0.storage_min}",
+					"zone_id":                  "${data.alibabacloudstack_zones.default.zones[0].id}",
+					"instance_name":            name,
+					"db_instance_storage_type": "${local.polardb_instance_type_0.storage_type}",
+					"vswitch_id":               "${alibabacloudstack_vpc_vswitch.default.id}",
+					"security_ips":             []string{"10.168.1.1", "100.69.7.112"},
+				}),
+				Destroy: false,
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"engine":              "MySQL",
+						"instance_name":       name,
+						"db_instance_class":   CHECKSET,
+						"db_instance_storage": CHECKSET,
+						"security_ips.#":      "2",
 					}),
 				),
 			},
