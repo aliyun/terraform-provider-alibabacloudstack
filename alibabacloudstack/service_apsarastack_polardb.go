@@ -727,14 +727,16 @@ func (s *PolardbService) RefreshParameters(d *schema.ResourceData, client *conne
 	return nil
 }
 
-func (s *PolardbService) ModifyDBSecurityIps(d *schema.ResourceData, client *connectivity.AlibabacloudStackClient, ips string, groupName ...string) error {
+func (s *PolardbService) ModifyDBSecurityIps(d *schema.ResourceData, client *connectivity.AlibabacloudStackClient, ips string, args ...string) error {
 	request := client.NewCommonRequest("POST", "polardb", "2024-01-30", "ModifySecurityIps", "")
 	PolardbModifysecurityipsResponse := PolardbModifysecurityipsResponse{}
 	request.QueryParams["DBInstanceId"] = d.Id()
 	request.QueryParams["SecurityIps"] = ips
-	if len(groupName) > 0 && groupName[0] != "" {
-		request.QueryParams["DBInstanceIPArrayName"] = groupName[0]
-		request.QueryParams["ModifyMode"] = "Append"
+	if len(args) > 0 && args[0] != "" {
+		request.QueryParams["DBInstanceIPArrayName"] = args[0]
+	}
+	if len(args) > 1 && args[1] != "" {
+		request.QueryParams["ModifyMode"] = args[1]
 	}
 
 	bresponse, err := client.ProcessCommonRequest(request)

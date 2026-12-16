@@ -532,7 +532,7 @@ func resourceAlibabacloudStackPolardbInstanceCreate(d *schema.ResourceData, meta
 		if ipstr == "" {
 			ipstr = LOCAL_HOST_IP
 		}
-		if err := PolardbService.ModifyDBSecurityIps(d, client, ipstr, groupName); err != nil {
+		if err := PolardbService.ModifyDBSecurityIps(d, client, ipstr, groupName, "Append"); err != nil {
 			return errmsgs.WrapError(err)
 		}
 	}
@@ -720,7 +720,11 @@ func resourceAlibabacloudStackPolardbInstanceUpdate(d *schema.ResourceData, meta
 			ipstr = LOCAL_HOST_IP
 		}
 		groupName := d.Get("db_cluster_security_group_name").(string)
-		if err := PolardbService.ModifyDBSecurityIps(d, client, ipstr, groupName); err != nil {
+		modifyMode := ""
+		if d.HasChange("db_cluster_security_group_name") && groupName != "" {
+			modifyMode = "Append"
+		}
+		if err := PolardbService.ModifyDBSecurityIps(d, client, ipstr, groupName, modifyMode); err != nil {
 			return errmsgs.WrapError(err)
 		}
 	}
