@@ -421,9 +421,6 @@ func resourceAlibabacloudStackPolardbInstanceCreate(d *schema.ResourceData, meta
 	if v, ok := d.GetOk("param_group_id"); ok && v.(string) != "" {
 		request.QueryParams["DBParamGroupId"] = v.(string)
 	}
-	if v, ok := d.GetOk("db_cluster_security_group_name"); ok && v.(string) != "" {
-		request.QueryParams["DBClusterSecurityGroupName"] = v.(string)
-	}
 	if tde := d.Get("tde_status"); tde.(bool) && engine != "MySQL" {
 		request.QueryParams["TdeStatus"] = "1"
 		request.QueryParams["EncryptAlgorithm"] = EncryptAlgorithm
