@@ -565,16 +565,8 @@ func resourceAlibabacloudStackPolardbInstanceCreate(d *schema.ResourceData, meta
 				return errmsgs.WrapError(err)
 			}
 		}
-	} else if groupName := d.Get("db_cluster_security_group_name").(string); groupName != "" {
-		ipList := expandStringList(d.Get("security_ips").(*schema.Set).List())
-		ipstr := strings.Join(ipList[:], COMMA_SEPARATED)
-		if ipstr == "" {
-			ipstr = LOCAL_HOST_IP
-		}
-		if err := PolardbService.ModifyDBSecurityIps(d, client, ipstr, groupName, "Append"); err != nil {
-			return errmsgs.WrapError(err)
-		}
 	}
+	// Deprecated: db_cluster_security_group_name logic removed, use security_groups instead
 	return nil
 }
 
@@ -774,7 +766,9 @@ func resourceAlibabacloudStackPolardbInstanceUpdate(d *schema.ResourceData, meta
 				if groupName == "default" {
 					continue
 				}
-				if err := PolardbService.ModifyDBSecurityIps(d, client, LOCAL_HOST_IP, groupName, "Delete"); err != nil {
+				ipList := expandStringList(oldMap[groupName].List())
+				ipstr := strings.Join(ipList[:], COMMA_SEPARATED)
+				if err := PolardbService.ModifyDBSecurityIps(d, client, ipstr, groupName, "Delete"); err != nil {
 					return errmsgs.WrapError(err)
 				}
 			}
@@ -812,12 +806,18 @@ func resourceAlibabacloudStackPolardbInstanceUpdate(d *schema.ResourceData, meta
 		if ipstr == "" {
 			ipstr = LOCAL_HOST_IP
 		}
+		// Deprecated: db_cluster_security_group_name logic removed, use security_groups instead
+		/*
 		groupName := d.Get("db_cluster_security_group_name").(string)
 		modifyMode := ""
 		if d.HasChange("db_cluster_security_group_name") && groupName != "" {
 			modifyMode = "Append"
 		}
 		if err := PolardbService.ModifyDBSecurityIps(d, client, ipstr, groupName, modifyMode); err != nil {
+			return errmsgs.WrapError(err)
+		}
+		*/
+		if err := PolardbService.ModifyDBSecurityIps(d, client, ipstr, "", ""); err != nil {
 			return errmsgs.WrapError(err)
 		}
 	}
@@ -915,6 +915,8 @@ func resourceAlibabacloudStackPolardbInstanceRead(d *schema.ResourceData, meta i
 			finalIps = append(finalIps, key)
 		}
 		d.Set("security_ips", finalIps)
+		// Deprecated: db_cluster_security_group_name read logic removed, use security_groups instead
+		/*
 		if groupName, ok := d.GetOk("db_cluster_security_group_name"); ok && groupName.(string) != "" {
 			found := false
 			for _, ipArray := range resp.Items.DBInstanceIPArray {
@@ -929,6 +931,7 @@ func resourceAlibabacloudStackPolardbInstanceRead(d *schema.ResourceData, meta i
 				d.Set("db_cluster_security_group_name", "")
 			}
 		}
+		*/
 	}
 
 	tags, err := PolardbService.describeTags(d)
