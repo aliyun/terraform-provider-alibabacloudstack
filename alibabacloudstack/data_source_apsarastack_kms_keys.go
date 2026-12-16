@@ -99,27 +99,48 @@ func dataSourceAlibabacloudStackKmsKeysRead(d *schema.ResourceData, meta interfa
 	var ids []string
 	var keyIds []string
 
-	pageNumber := 1
-	for {
-		response, err := kmsService.ListKmsKeys(PageSizeLarge, pageNumber)
-		if err != nil {
-			return errmsgs.WrapError(err)
-		}
-		for _, key := range response.Keys.Key {
-			if len(idsMap) > 0 {
-				if _, ok := idsMap[key.KeyId]; ok {
-					keyIds = append(keyIds, key.KeyId)
+	if len(idsMap) > 0 {
+		keyIds = make([]string, 0, len(idsMap))
+		found := make(map[string]struct{}, len(idsMap))
+		pageNumber := 1
+		for {
+			response, err := kmsService.ListKmsKeys(PageSizeLarge, pageNumber)
+			if err != nil {
+				return errmsgs.WrapError(err)
+			}
+			for _, key := range response.Keys.Key {
+				if _, ok := idsMap[key.KeyId]; !ok {
 					continue
 				}
-			} else {
+				if _, dup := found[key.KeyId]; dup {
+					continue
+				}
+				found[key.KeyId] = struct{}{}
 				keyIds = append(keyIds, key.KeyId)
-				continue
 			}
+			if len(found) == len(idsMap) {
+				break
+			}
+			if len(response.Keys.Key) < PageSizeLarge {
+				break
+			}
+			pageNumber++
 		}
-		if len(response.Keys.Key) < PageSizeLarge {
-			break
+	} else {
+		pageNumber := 1
+		for {
+			response, err := kmsService.ListKmsKeys(PageSizeLarge, pageNumber)
+			if err != nil {
+				return errmsgs.WrapError(err)
+			}
+			for _, key := range response.Keys.Key {
+				keyIds = append(keyIds, key.KeyId)
+			}
+			if len(response.Keys.Key) < PageSizeLarge {
+				break
+			}
+			pageNumber++
 		}
-		pageNumber++
 	}
 
 	descriptionRegex, ok := d.GetOk("description_regex")

@@ -428,30 +428,6 @@ func waitForBmcpClusterDeleted(client *connectivity.AlibabacloudStackClient, clu
 	return err
 }
 
-func formatAnyToFloat(v interface{}) float64 {
-	if v == nil {
-		return 0
-	}
-	switch val := v.(type) {
-	case float64:
-		return val
-	case float32:
-		return float64(val)
-	case int:
-		return float64(val)
-	case int64:
-		return float64(val)
-	case json.Number:
-		f, _ := val.Float64()
-		return f
-	case string:
-		f, _ := strconv.ParseFloat(val, 64)
-		return f
-	default:
-		return 0
-	}
-}
-
 // queryMachineTypeInfo queries machine type details from ListBmcpMachineType API
 func queryMachineTypeInfo(client *connectivity.AlibabacloudStackClient, machineType string) (map[string]interface{}, error) {
 	reqQuery := map[string]interface{}{

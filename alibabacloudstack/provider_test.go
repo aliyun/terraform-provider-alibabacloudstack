@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -513,17 +514,26 @@ func testAccPreCheckWithMultiAZ(t *testing.T) {
 	}
 }
 
+var (
+	kmsServerProbeOnce     sync.Once
+	kmsServerProbeErr      error
+	kmsDataGatewayOnce     sync.Once
+	kmsDataGatewayProbeErr error
+)
+
 func testAccPreCheckKmsServer(t *testing.T) {
-	rawClient, err := sharedClientForRegion(os.Getenv("ALIBABACLOUDSTACK_REGION"))
-	if err != nil {
-		t.Skipf("Skipping the test case with err: %s", err)
-		t.Skipped()
-	}
-	client := rawClient.(*connectivity.AlibabacloudStackClient)
-	kmsService := KmsService{client}
-	_, err = kmsService.ListKmsKeys(1, 1)
-	if err != nil {
-		t.Skipf("Skipping the test case with Kms Server err: %s", err)
+	kmsServerProbeOnce.Do(func() {
+		rawClient, err := sharedClientForRegion(os.Getenv("ALIBABACLOUDSTACK_REGION"))
+		if err != nil {
+			kmsServerProbeErr = err
+			return
+		}
+		client := rawClient.(*connectivity.AlibabacloudStackClient)
+		kmsService := KmsService{client}
+		_, kmsServerProbeErr = kmsService.ListKmsKeys(1, 1)
+	})
+	if kmsServerProbeErr != nil {
+		t.Skipf("Skipping the test case with Kms Server err: %s", kmsServerProbeErr)
 	}
 }
 
@@ -571,16 +581,19 @@ func testAccPreCheckKmsPopApis(t *testing.T, actions ...string) {
 // the data gateway cases never fail on an environment that only serves POP.
 // remove in 3.21.0 when all nodes have KMS POP gateway deployed and legacy path is removed.
 func testAccPreCheckKmsDataGateway(t *testing.T) {
-	rawClient, err := sharedClientForRegion(os.Getenv("ALIBABACLOUDSTACK_REGION"))
-	if err != nil {
-		t.Skipf("Skipping the test case with err: %s", err)
-		t.Skipped()
-	}
-	client := rawClient.(*connectivity.AlibabacloudStackClient)
-	client.Config.Endpoints[connectivity.KmsCode] = ""
-	kmsService := KmsService{client}
-	if _, err := kmsService.ListKmsKeys(1, 1); err != nil {
-		t.Skipf("Skipping the test case with KMS data gateway err: %s", err)
+	kmsDataGatewayOnce.Do(func() {
+		rawClient, err := sharedClientForRegion(os.Getenv("ALIBABACLOUDSTACK_REGION"))
+		if err != nil {
+			kmsDataGatewayProbeErr = err
+			return
+		}
+		client := rawClient.(*connectivity.AlibabacloudStackClient)
+		client.Config.Endpoints[connectivity.KmsCode] = ""
+		kmsService := KmsService{client}
+		_, kmsDataGatewayProbeErr = kmsService.ListKmsKeys(1, 1)
+	})
+	if kmsDataGatewayProbeErr != nil {
+		t.Skipf("Skipping the test case with KMS data gateway err: %s", kmsDataGatewayProbeErr)
 	}
 }
 

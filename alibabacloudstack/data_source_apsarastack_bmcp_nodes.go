@@ -1,9 +1,7 @@
 package alibabacloudstack
 
 import (
-	"encoding/json"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
@@ -306,48 +304,4 @@ func bmcpNodesAttributes(d *schema.ResourceData, items []interface{}) error {
 	}
 
 	return nil
-}
-
-func formatAnyToString(v interface{}) string {
-	if v == nil {
-		return ""
-	}
-	switch val := v.(type) {
-	case string:
-		return val
-	case json.Number:
-		return val.String()
-	case float64:
-		return fmt.Sprintf("%v", val)
-	case int:
-		return fmt.Sprintf("%d", val)
-	case int64:
-		return fmt.Sprintf("%d", val)
-	case bool:
-		return fmt.Sprintf("%t", val)
-	default:
-		return fmt.Sprintf("%v", v)
-	}
-}
-
-func formatAnyToInt(v interface{}) int {
-	if v == nil {
-		return 0
-	}
-	switch val := v.(type) {
-	case int:
-		return val
-	case int64:
-		return int(val)
-	case float64:
-		return int(val)
-	case json.Number:
-		i, _ := val.Int64()
-		return int(i)
-	case string:
-		i, _ := strconv.Atoi(val)
-		return i
-	default:
-		return 0
-	}
 }

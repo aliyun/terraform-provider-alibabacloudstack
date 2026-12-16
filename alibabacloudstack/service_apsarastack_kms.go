@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"strconv"
 	"sync"
 
 	"github.com/PaesslerAG/jsonpath"
@@ -54,22 +53,6 @@ func kmsPopSupportsApi(action string) bool { return kmsPopRegisteredApis[action]
 // ---------------------------------------------------------------------------
 // POP response conversion helpers
 // ---------------------------------------------------------------------------
-
-func getIntFromMap(m map[string]interface{}, key string) int {
-	if v, ok := m[key]; ok && v != nil {
-		switch val := v.(type) {
-		case int:
-			return val
-		case float64:
-			return int(val)
-		case string:
-			if i, err := strconv.Atoi(val); err == nil {
-				return i
-			}
-		}
-	}
-	return 0
-}
 
 func getMap(data map[string]interface{}, key string) map[string]interface{} {
 	if v, ok := data[key]; ok {
@@ -186,10 +169,10 @@ func flattenKmsGetSecretValueResponse(response map[string]interface{}) kms.GetSe
 
 func flattenKmsListKeysResponse(response map[string]interface{}) kms.ListKeysResponse {
 	obj := kms.ListKeysResponse{
-		PageNumber: getIntFromMap(response, "PageNumber"),
-		PageSize:   getIntFromMap(response, "PageSize"),
+		PageNumber: formatAnyToInt(response["PageNumber"]),
+		PageSize:   formatAnyToInt(response["PageSize"]),
 		RequestId:  formatAnyToString(response["RequestId"]),
-		TotalCount: getIntFromMap(response, "TotalCount"),
+		TotalCount: formatAnyToInt(response["TotalCount"]),
 	}
 
 	keys := kms.Keys{}
@@ -211,10 +194,10 @@ func flattenKmsListKeysResponse(response map[string]interface{}) kms.ListKeysRes
 
 func flattenKmsListAliasesResponse(response map[string]interface{}) kms.ListAliasesResponse {
 	obj := kms.ListAliasesResponse{
-		PageNumber: getIntFromMap(response, "PageNumber"),
-		PageSize:   getIntFromMap(response, "PageSize"),
+		PageNumber: formatAnyToInt(response["PageNumber"]),
+		PageSize:   formatAnyToInt(response["PageSize"]),
 		RequestId:  formatAnyToString(response["RequestId"]),
-		TotalCount: getIntFromMap(response, "TotalCount"),
+		TotalCount: formatAnyToInt(response["TotalCount"]),
 	}
 
 	aliases := kms.AliasesInListAliases{}
@@ -237,10 +220,10 @@ func flattenKmsListAliasesResponse(response map[string]interface{}) kms.ListAlia
 
 func flattenKmsListSecretsResponse(response map[string]interface{}) kms.ListSecretsResponse {
 	obj := kms.ListSecretsResponse{
-		PageNumber: getIntFromMap(response, "PageNumber"),
-		PageSize:   getIntFromMap(response, "PageSize"),
+		PageNumber: formatAnyToInt(response["PageNumber"]),
+		PageSize:   formatAnyToInt(response["PageSize"]),
 		RequestId:  formatAnyToString(response["RequestId"]),
-		TotalCount: getIntFromMap(response, "TotalCount"),
+		TotalCount: formatAnyToInt(response["TotalCount"]),
 	}
 
 	secretList := kms.SecretList{}
@@ -362,59 +345,75 @@ func (s *KmsService) DescribeKmsKeyForList(id string) (kms.KeyMetadata, error) {
 
 const kmsDescribeConcurrency = 10
 
-// DescribeKmsKeysForList fetches details for many keys, preserving the input order, and
-// aborts on the first failure.
+// DescribeKmsKeysForList fetches details for many keys, preserving the input order.
+// Keys reported as gone are dropped from the result, matching what a listing without
+// them used to yield; any other failure aborts the whole call.
 //
 // Both gateways fan out under a bounded worker pool: a serial loop over a few dozen keys
 // costs minutes per refresh, and one POP DescribeKey alone takes about 6s.
 // remove in 3.21.0 when all nodes have KMS POP gateway deployed and legacy path is removed.
 func (s *KmsService) DescribeKmsKeysForList(ids []string) ([]kms.KeyMetadata, error) {
 	objects := make([]kms.KeyMetadata, len(ids))
+	found := make([]bool, len(ids))
+	describe := func(i int, id string) error {
+		object, err := s.DescribeKmsKeyForList(id)
+		if err != nil {
+			if errmsgs.NotFoundError(err) {
+				return nil
+			}
+			return err
+		}
+		objects[i] = object
+		found[i] = true
+		return nil
+	}
+
 	if len(ids) <= kmsDescribeConcurrency {
 		for i, id := range ids {
-			object, err := s.DescribeKmsKeyForList(id)
-			if err != nil {
+			if err := describe(i, id); err != nil {
 				return nil, err
 			}
-			objects[i] = object
 		}
-		return objects, nil
-	}
+	} else {
+		var wg sync.WaitGroup
+		var mu sync.Mutex
+		var firstErr error
+		sem := make(chan struct{}, kmsDescribeConcurrency)
+		for i, id := range ids {
+			wg.Add(1)
+			go func(i int, id string) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
 
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	var firstErr error
-	sem := make(chan struct{}, kmsDescribeConcurrency)
-	for i, id := range ids {
-		wg.Add(1)
-		go func(i int, id string) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-
-			mu.Lock()
-			failed := firstErr != nil
-			mu.Unlock()
-			if failed {
-				return
-			}
-			object, err := s.DescribeKmsKeyForList(id)
-			if err != nil {
 				mu.Lock()
-				if firstErr == nil {
-					firstErr = err
-				}
+				failed := firstErr != nil
 				mu.Unlock()
-				return
-			}
-			objects[i] = object
-		}(i, id)
+				if failed {
+					return
+				}
+				if err := describe(i, id); err != nil {
+					mu.Lock()
+					if firstErr == nil {
+						firstErr = err
+					}
+					mu.Unlock()
+				}
+			}(i, id)
+		}
+		wg.Wait()
+		if firstErr != nil {
+			return nil, firstErr
+		}
 	}
-	wg.Wait()
-	if firstErr != nil {
-		return nil, firstErr
+
+	keyMetadatas := make([]kms.KeyMetadata, 0, len(ids))
+	for i := range objects {
+		if found[i] {
+			keyMetadatas = append(keyMetadatas, objects[i])
+		}
 	}
-	return objects, nil
+	return keyMetadatas, nil
 }
 
 func (s *KmsService) Decrypt(ciphertextBlob string, encryptionContext map[string]interface{}) (*kms.DecryptResponse, error) {
