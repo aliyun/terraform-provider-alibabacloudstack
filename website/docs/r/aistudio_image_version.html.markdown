@@ -44,7 +44,7 @@ resource "alibabacloudstack_aistudio_image_version" "example" {
 * `image_repo_tag` - (Required, ForceNew) The repository tag of the image.
 * `image_address` - (Required, ForceNew) The full registry address of the image.
 * `image_size` - (Optional, ForceNew) The size of the image.
-* `component_list` - (Optional, ForceNew) A JSON array of component names, for example `["component-a"]`. Objects carrying a name and a version are rejected by the backend.
+* `component_list` - (Optional, ForceNew) A JSON array of component strings, for example `["component-a"]` or `["component-a:1.2.3"]`. The ASCM console collects a component name and version in one row and submits them joined by a colon, so `"name:version"` is the form the backend expects for versioned components. Objects such as `{"name": "...", "version": "..."}` are rejected by the backend.
 
 ## Attributes Reference
 
