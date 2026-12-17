@@ -1,3 +1,32 @@
+# 3.18.38
+
+## 新增
+
+1. AI Studio 镜像集合的编排能力（`alibabacloudstack_aistudio_image`）
+2. AI Studio 镜像版本的编排能力（`alibabacloudstack_aistudio_image_version`）
+3. AI Studio 代码仓库的编排能力（`alibabacloudstack_aistudio_code_repo`）
+4. AI Studio 数据集的编排能力（`alibabacloudstack_aistudio_dataset`）
+5. AI Studio 镜像集合的查询能力（`alibabacloudstack_aistudio_images`）
+6. AI Studio 代码仓库的查询能力（`alibabacloudstack_aistudio_code_repos`）
+7. AI Studio 数据集的查询能力（`alibabacloudstack_aistudio_datasets`）
+8. `alibabacloudstack_ecs_instance` 支持系统盘 KMS 加密：新增 `system_disk_encrypted`、`system_disk_kms_key_id`、`system_disk_encrypt_algorithm`（可选 `aes-256` / `sm4-128`，默认 `aes-256`）三个创建参数，均为 ForceNew。开启加密时必须指定 `system_disk_kms_key_id`，否则在调用接口前即报错。变更 `system_disk_size` 会更换系统盘，此时加密参数一并下发，加密状态不会丢失；读取时算法取自云盘的 `acs:ecs:encryptAlgorithm` 标签，因此导入的实例可保留其真实算法
+9. `alibabacloudstack_polardb_dbinstance` 支持白名单分组管理：新增 `security_groups`，每项由 `group_name` 与 `security_ips` 组成，白名单分组按配置全量对齐（配置中缺失的分组会被删除，新增的分组会被创建）。`group_name` 仅允许字母、数字与下划线且不能为空；列表必须包含 `default` 分组，且每个分组至少含一个地址，否则在 apply 之前即被拒绝
+
+## 修复
+
+1. 修复 `alibabacloudstack_kvstore_instance` 创建多可用区云原生实例时副本数下发错误的问题：此前 `replica_count` 被直接作为 `ReplicaCount` 下发，现改为 `ReplicaCount=0` 并通过 `SlaveReplicaCount` 传递副本数，与该场景下接口的实际要求一致
+2. 修复 `alibabacloudstack_polardb_dbinstance` 删除失败时错误信息中记录的接口名称有误（原记录为 `DeleteAccount`）的问题，便于按报错定位实际调用
+
+## 变更
+
+1. `alibabacloudstack_polardb_dbinstance` 的 `security_ips` 读取回填方式调整：该字段写入时始终作用于 `default` 白名单分组（与此前一致），但读取时由原先汇总所有非隐藏分组的 IP 改为仅回填 `default` 分组的 IP。因此仅当实例上还存在其他非 `default` 白名单分组时，升级到本版本后首次 `terraform plan` 可能出现一次性差异；只使用 `default` 分组的实例不受影响。该字段与 `security_groups` 互斥，两者只能配置其一
+
+## 废弃
+
+1. 废弃 `alibabacloudstack_polardb_dbinstance` 的 `security_ips` 字段，请改用 `security_groups`；该字段计划于 3.21.0 版本移除
+
+---
+
 # 3.18.37
 
 ## 新增

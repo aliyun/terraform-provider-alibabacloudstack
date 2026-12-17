@@ -1,3 +1,32 @@
+# 3.18.38
+
+## Added
+
+1. Orchestration capability for AI Studio image collections (`alibabacloudstack_aistudio_image`)
+2. Orchestration capability for AI Studio image versions (`alibabacloudstack_aistudio_image_version`)
+3. Orchestration capability for AI Studio code repositories (`alibabacloudstack_aistudio_code_repo`)
+4. Orchestration capability for AI Studio datasets (`alibabacloudstack_aistudio_dataset`)
+5. Query capability for AI Studio image collections (`alibabacloudstack_aistudio_images`)
+6. Query capability for AI Studio code repositories (`alibabacloudstack_aistudio_code_repos`)
+7. Query capability for AI Studio datasets (`alibabacloudstack_aistudio_datasets`)
+8. `alibabacloudstack_ecs_instance` supports KMS encryption of the system disk: three new create-time arguments `system_disk_encrypted`, `system_disk_kms_key_id` and `system_disk_encrypt_algorithm` (either `aes-256` or `sm4-128`, defaulting to `aes-256`), all ForceNew. When encryption is enabled `system_disk_kms_key_id` is required and the provider fails before calling the API if it is missing. Changing `system_disk_size` replaces the system disk and now passes the encryption arguments along, so the disk stays encrypted. On read the algorithm comes from the `acs:ecs:encryptAlgorithm` disk tag, so an imported instance keeps the algorithm it was actually created with
+9. `alibabacloudstack_polardb_dbinstance` supports whitelist group management: new `security_groups`, each entry taking `group_name` and `security_ips`, reconciled against the configuration as a complete set (groups missing from the configuration are deleted, new ones are created). `group_name` may only contain letters, digits and underscores and must not be empty; the list must include the `default` group and every group must hold at least one address, otherwise the plan is rejected before apply
+
+## Fixed
+
+1. Fixed `alibabacloudstack_kvstore_instance` sending the wrong replica count for multi-AZ cloud native instances: `replica_count` used to be sent as `ReplicaCount`, and is now sent as `ReplicaCount=0` plus `SlaveReplicaCount`, matching what the API expects for that deployment mode
+2. Fixed `alibabacloudstack_polardb_dbinstance` reporting the wrong API action name (`DeleteAccount`) in the error raised when deletion fails, so the message now points at the call that actually failed
+
+## Changes
+
+1. The value reported by `security_ips` on `alibabacloudstack_polardb_dbinstance` changed: writing still targets only the `default` whitelist group, as before, but the attribute now reads back only that group instead of the union of every non-hidden group. A one-off plan difference can therefore appear on the first `terraform plan` after upgrading, but only on instances that carry additional non-default whitelist groups; instances using only the `default` group are unaffected. `security_ips` conflicts with `security_groups` and only one of the two may be configured
+
+## Deprecations
+
+1. Deprecated `security_ips` on `alibabacloudstack_polardb_dbinstance` in favour of `security_groups`; the field is planned for removal in version 3.21.0
+
+---
+
 # 3.18.37
 
 ## Added
