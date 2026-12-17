@@ -169,6 +169,13 @@ func resourceAlibabacloudStackInstance() *schema.Resource {
 				Optional: true,
 				ForceNew: true,
 			},
+			"system_disk_encrypt_algorithm": {
+				Type:         schema.TypeString,
+				Optional:     true,
+				ForceNew:     true,
+				Default:      "aes-256",
+				ValidateFunc: validation.StringInSlice([]string{"aes-256", "sm4"}, false),
+			},
 			"data_disks": {
 				Type:     schema.TypeList,
 				Optional: true,
@@ -419,6 +426,11 @@ func resourceAlibabacloudStackInstanceRead(d *schema.ResourceData, meta interfac
 	d.Set("system_disk_id", system_disks[0].DiskId)
 	d.Set("system_disk_encrypted", system_disks[0].Encrypted)
 	d.Set("system_disk_kms_key_id", system_disks[0].KMSKeyId)
+	algorithm := d.Get("system_disk_encrypt_algorithm").(string)
+	if algorithm == "" {
+		algorithm = "aes-256"
+	}
+	d.Set("system_disk_encrypt_algorithm", algorithm)
 	d.Set("system_disk_tags", ecsService.tagsToMap(system_disk_tags))
 	d.Set("instance_name", instance.InstanceName)
 	d.Set("description", instance.Description)
@@ -816,6 +828,7 @@ func buildAlibabacloudStackInstanceArgs(d *schema.ResourceData, meta interface{}
 		if request.SystemDisk.KMSKeyId == "" {
 			return nil, errmsgs.WrapError(errors.New("system_disk_kms_key_id can not be empty if system_disk_encrypted is set to true"))
 		}
+		request.SystemDisk.EncryptAlgorithm = d.Get("system_disk_encrypt_algorithm").(string)
 	}
 
 	if v, ok := d.GetOk("security_groups"); ok {
