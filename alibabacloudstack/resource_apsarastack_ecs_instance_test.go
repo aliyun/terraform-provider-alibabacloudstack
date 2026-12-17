@@ -1023,3 +1023,63 @@ func TestAccAlibabacloudStackInstance_SystemDiskEncryptAlgorithmValidation(t *te
 		}
 	}
 }
+
+func TestAccAlibabacloudStackInstance_SystemDiskEncryptedSm4(t *testing.T) {
+	var v ecs.Instance
+
+	resourceId := "alibabacloudstack_instance.default"
+	ra := resourceAttrInit(resourceId, testAccInstanceCheckMap)
+	serviceFunc := func() interface{} {
+		return &EcsService{testAccProvider.Meta().(*connectivity.AlibabacloudStackClient)}
+	}
+	rc := resourceCheckInit(resourceId, &v, serviceFunc)
+	rac := resourceAttrCheckInit(rc, ra)
+
+	rand := getAccTestRandInt(1000, 9999)
+	testAccCheck := rac.resourceAttrMapUpdateSet()
+	name := fmt.Sprintf("tf-testAcc%sEcsInstanceSystemDiskSm4%d", defaultRegionToTest, rand)
+	testAccConfig := resourceTestAccConfigFunc(resourceId, name, resourceInstanceSystemDiskEncryptedConfigDependence)
+
+	ResourceTest(t, resource.TestCase{
+		PreCheck: func() {
+			testAccPreCheck(t, resourceId)
+		},
+		IDRefreshName: resourceId,
+		Providers:     testAccProviders,
+		CheckDestroy:  rac.checkResourceDestroy(),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"image_id":                      "aliyun_3_x86_64_20G_pro_alibase_20261104.vhd",
+					"security_groups":               []string{"${alibabacloudstack_ecs_securitygroup.default.id}"},
+					"instance_type":                 "${local.default_instance_type_id}",
+					"availability_zone":             "${data.alibabacloudstack_zones.default.zones.0.id}",
+					"system_disk_category":          "cloud_pperf",
+					"system_disk_size":              20,
+					"instance_name":                 "${var.name}",
+					"vswitch_id":                    "${alibabacloudstack_vpc_vswitch.default.id}",
+					"system_disk_encrypted":         true,
+					"system_disk_kms_key_id":        "${alibabacloudstack_kms_key.key.id}",
+					"system_disk_encrypt_algorithm": "sm4-128",
+					"security_enhancement_strategy": "Active",
+					"user_data":                     "I_am_user_data",
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"instance_name":                 name,
+						"system_disk_encrypted":         "true",
+						"system_disk_kms_key_id":        CHECKSET,
+						"system_disk_size":              "20",
+						"system_disk_encrypt_algorithm": "sm4-128",
+					}),
+				),
+			},
+			{
+				ResourceName:            resourceId,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"security_enhancement_strategy", "user_data", "enable_ipv6", "ipv6_address_count"},
+			},
+		},
+	})
+}
