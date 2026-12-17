@@ -174,7 +174,7 @@ func resourceAlibabacloudStackInstance() *schema.Resource {
 				Optional:     true,
 				ForceNew:     true,
 				Default:      "aes-256",
-				ValidateFunc: validation.StringInSlice([]string{"aes-256", "sm4"}, false),
+				ValidateFunc: validation.StringInSlice([]string{"sm4-128", "aes-256"}, false),
 			},
 			"data_disks": {
 				Type:     schema.TypeList,
@@ -426,9 +426,25 @@ func resourceAlibabacloudStackInstanceRead(d *schema.ResourceData, meta interfac
 	d.Set("system_disk_id", system_disks[0].DiskId)
 	d.Set("system_disk_encrypted", system_disks[0].Encrypted)
 	d.Set("system_disk_kms_key_id", system_disks[0].KMSKeyId)
-	algorithm := d.Get("system_disk_encrypt_algorithm").(string)
+	// DescribeDisks does not expose the encryption algorithm as a first-class field, but
+	// ApsaraStack reports it back through the system tag "acs:ecs:encryptAlgorithm".
+	// Read the real value from that tag so imported or refreshed disks keep the algorithm
+	// they were actually created with instead of being forced to the schema default.
+	algorithm := ""
+	for _, tag := range system_disks[0].Tags.Tag {
+		if tag.TagKey == "acs:ecs:encryptAlgorithm" {
+			algorithm = tag.TagValue
+			break
+		}
+	}
 	if algorithm == "" {
-		algorithm = "aes-256"
+		// The tag is only present on encrypted disks. Keep the previously known value so
+		// unencrypted disks do not drift away from the schema default and trigger a
+		// spurious ForceNew diff.
+		algorithm = d.Get("system_disk_encrypt_algorithm").(string)
+		if algorithm == "" {
+			algorithm = "aes-256"
+		}
 	}
 	d.Set("system_disk_encrypt_algorithm", algorithm)
 	d.Set("system_disk_tags", ecsService.tagsToMap(system_disk_tags))
@@ -990,6 +1006,20 @@ func modifyInstanceImage(d *schema.ResourceData, meta interface{}, run bool) (bo
 		request.InstanceId = d.Id()
 		request.ImageId = d.Get("image_id").(string)
 		request.SystemDiskSize = requests.NewInteger(d.Get("system_disk_size").(int))
+		// ReplaceSystemDisk takes the encryption settings as flat query params, unlike
+		// RunInstances where they hang off the nested SystemDisk struct. Without them the
+		// new system disk comes back unencrypted while system_disk_encrypted stays true in
+		// state, silently voiding the encryption the user asked for. KMSKeyId requires
+		// Encrypted to be true, so the two are always sent together.
+		if encrypted := d.Get("system_disk_encrypted").(bool); encrypted {
+			request.Encrypted = requests.NewBoolean(true)
+			if kmsKeyId := d.Get("system_disk_kms_key_id").(string); kmsKeyId != "" {
+				request.KMSKeyId = kmsKeyId
+				if algorithm := d.Get("system_disk_encrypt_algorithm").(string); algorithm != "" {
+					request.EncryptAlgorithm = algorithm
+				}
+			}
+		}
 		request.ClientToken = buildClientToken(request.GetActionName())
 		raw, err := client.WithEcsClient(func(ecsClient *ecs.Client) (interface{}, error) {
 			return ecsClient.ReplaceSystemDisk(request)

@@ -741,6 +741,20 @@ func TestAccAlibabacloudStackInstance_SystemDiskEncryptedAndUpdate(t *testing.T)
 				),
 			},
 			{
+				// A system_disk_size change replaces the disk via ReplaceSystemDisk.
+				Config: testAccConfig(map[string]interface{}{
+					"system_disk_size": 30,
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"system_disk_size":              "30",
+						"system_disk_encrypted":         "true",
+						"system_disk_kms_key_id":        CHECKSET,
+						"system_disk_encrypt_algorithm": "aes-256",
+					}),
+				),
+			},
+			{
 				Config: testAccConfig(map[string]interface{}{
 					"instance_name": name + "_update",
 				}),
