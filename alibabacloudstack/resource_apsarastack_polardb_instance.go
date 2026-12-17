@@ -352,49 +352,80 @@ func resourceAlibabacloudStackPolardbInstance() *schema.Resource {
 	return resource
 }
 
-// declaredPolardbSecurityGroupNames returns the group names a user wrote into the
-// security_groups configuration. Unknown or absent elements are skipped so that a
-// configuration depending on unresolved values is never rejected here.
-func declaredPolardbSecurityGroupNames(groups cty.Value) []string {
+type declaredSecurityGroup struct {
+	name     string
+	ipCount  int
+	ipsKnown bool
+}
+
+// declaredPolardbSecurityGroups returns the groups a user wrote into the security_groups
+// configuration. Unknown elements are skipped, and an unknown IP list is reported with
+// ipsKnown=false, so that a configuration depending on unresolved values is never rejected here.
+func declaredPolardbSecurityGroups(groups cty.Value) []declaredSecurityGroup {
 	if groups.IsNull() || !groups.IsKnown() {
 		return nil
 	}
 
-	names := make([]string, 0, groups.LengthInt())
+	out := make([]declaredSecurityGroup, 0, groups.LengthInt())
 	for _, group := range groups.AsValueSlice() {
 		if group.IsNull() || !group.IsKnown() {
 			continue
 		}
-		groupName := group.GetAttr("group_name")
-		if groupName.IsNull() || !groupName.IsKnown() {
-			continue
+		entry := declaredSecurityGroup{ipsKnown: true}
+		if name := group.GetAttr("group_name"); !name.IsNull() && name.IsKnown() {
+			entry.name = name.AsString()
 		}
-		names = append(names, groupName.AsString())
+		ips := group.GetAttr("security_ips")
+		switch {
+		case ips.IsNull():
+			entry.ipCount = 0
+		case !ips.IsKnown():
+			entry.ipsKnown = false
+		default:
+			entry.ipCount = ips.LengthInt()
+		}
+		out = append(out, entry)
 	}
-	return names
+	return out
 }
 
-// resourceAlibabacloudStackPolardbInstanceCustomizeDiff rejects a security_groups list that
-// leaves out the default group. The default group always exists on the instance and can never
-// be deleted, so a list without it can never converge: Read keeps reporting it while the
-// configuration omits it, which would leave the resource permanently planning a change.
+// resourceAlibabacloudStackPolardbInstanceCustomizeDiff enforces the two whitelist constraints
+// that the API cannot express in the schema.
+//
+// The default group must be listed: it always exists on the instance and is never deleted, so a
+// list omitting it can never converge - Read keeps reporting it while the configuration leaves it
+// out, and every later plan shows a pending removal of it.
+//
+// Each listed group must carry at least one address. The CRUD code falls back to 127.0.0.1, but
+// the nested security_ips is Required rather than Computed, so that fallback writes a value the
+// configuration never asked for and the resource plans a change forever.
 func resourceAlibabacloudStackPolardbInstanceCustomizeDiff(_ context.Context, d *schema.ResourceDiff, meta interface{}) error {
 	rawConfig := d.GetRawConfig()
 	if rawConfig.IsNull() || !rawConfig.Type().IsObjectType() {
 		return nil
 	}
 
-	names := declaredPolardbSecurityGroupNames(rawConfig.GetAttr("security_groups"))
-	if len(names) == 0 {
+	return validateDeclaredPolardbSecurityGroups(declaredPolardbSecurityGroups(rawConfig.GetAttr("security_groups")))
+}
+
+func validateDeclaredPolardbSecurityGroups(groups []declaredSecurityGroup) error {
+	if len(groups) == 0 {
 		return nil
 	}
-	for _, name := range names {
-		if name == "default" {
-			return nil
+
+	hasDefault := false
+	for _, g := range groups {
+		if g.name == "default" {
+			hasDefault = true
+		}
+		if g.ipsKnown && g.ipCount == 0 {
+			return fmt.Errorf("security_groups entry %q must declare at least one IP address, because an empty whitelist group cannot be created", g.name)
 		}
 	}
-
-	return fmt.Errorf("security_groups must include the \"default\" whitelist group, because it always exists on the instance and cannot be deleted")
+	if !hasDefault {
+		return fmt.Errorf("security_groups must include the \"default\" whitelist group, because it always exists on the instance and cannot be deleted")
+	}
+	return nil
 }
 
 func resourceAlibabacloudStackPolardbInstanceCreate(d *schema.ResourceData, meta interface{}) error {

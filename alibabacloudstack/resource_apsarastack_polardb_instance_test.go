@@ -6,7 +6,6 @@ import (
 	"log"
 	"os"
 	"regexp"
-	"sort"
 	"strings"
 	"testing"
 
@@ -303,6 +302,16 @@ func TestAccAlibabacloudStackPolardbInstanceSecurityGroups(t *testing.T) {
 						"security_groups.1.security_ips.#": "#REMOVEKEY",
 					}),
 				),
+			},
+			{
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`security_groups entry "emptygroup" must declare at least one IP address`),
+				Config: testAccConfig(map[string]interface{}{
+					"security_groups": []map[string]interface{}{
+						{"group_name": "default", "security_ips": []string{"10.168.1.1", "100.69.7.112"}},
+						{"group_name": "emptygroup", "security_ips": []string{}},
+					},
+				}),
 			},
 			{
 				PlanOnly:    true,
@@ -778,53 +787,66 @@ var PolardbinstanceBasicMap = map[string]string{
 	"port":                CHECKSET,
 }
 
-func TestDeclaredPolardbSecurityGroupNames(t *testing.T) {
+func TestValidateDeclaredPolardbSecurityGroups(t *testing.T) {
 	groupType := cty.Object(map[string]cty.Type{
 		"group_name":   cty.String,
 		"security_ips": cty.Set(cty.String),
 	})
-	var groupListOfSlice func(names []cty.Value) []cty.Value
-	groupListOf := func(names ...cty.Value) cty.Value {
-		return cty.SetVal(groupListOfSlice(names))
-	}
-	groupListOfSlice = func(names []cty.Value) []cty.Value {
-		out := make([]cty.Value, 0, len(names))
-		for _, n := range names {
-			out = append(out, cty.ObjectVal(map[string]cty.Value{
-				"group_name":   n,
-				"security_ips": cty.SetVal([]cty.Value{cty.StringVal("10.0.0.1")}),
-			}))
+	var elems func(items ...cty.Value) cty.Value
+	entry := func(name cty.Value, ips ...cty.Value) cty.Value {
+		list := make([]cty.Value, 0, len(ips))
+		for _, ip := range ips {
+			list = append(list, ip)
 		}
-		return out
+		set := cty.SetValEmpty(cty.String)
+		if len(list) > 0 {
+			set = cty.SetVal(list)
+		}
+		return cty.ObjectVal(map[string]cty.Value{"group_name": name, "security_ips": set})
+	}
+	elems = func(items ...cty.Value) cty.Value {
+		if len(items) == 0 {
+			return cty.SetValEmpty(groupType)
+		}
+		return cty.SetVal(items)
 	}
 
 	cases := []struct {
-		name string
-		in   cty.Value
-		want []string
+		name    string
+		in      cty.Value
+		wantErr string
 	}{
-		{"null", cty.NullVal(cty.Set(groupType)), nil},
-		{"empty list", cty.SetValEmpty(groupType), nil},
-		{"default and custom", groupListOf(cty.StringVal("default"), cty.StringVal("testgroup")), []string{"default", "testgroup"}},
-		{"custom only", groupListOf(cty.StringVal("testgroup")), []string{"testgroup"}},
+		{"security_ips only config", cty.NullVal(cty.Set(groupType)), ""},
+		{"empty list", elems(), ""},
+		{"default with ips", elems(entry(cty.StringVal("default"), cty.StringVal("10.0.0.1"))), ""},
+		{"default plus custom", elems(
+			entry(cty.StringVal("default"), cty.StringVal("10.0.0.1")),
+			entry(cty.StringVal("ops"), cty.StringVal("10.0.0.2")),
+		), ""},
+		{"missing default", elems(entry(cty.StringVal("ops"), cty.StringVal("10.0.0.2"))), "must include the"},
+		{"empty group", elems(
+			entry(cty.StringVal("default"), cty.StringVal("10.0.0.1")),
+			entry(cty.StringVal("ops")),
+		), "must declare at least one IP"},
+		{"unknown ip list tolerated", elems(
+			entry(cty.StringVal("default"), cty.UnknownVal(cty.String)),
+			cty.ObjectVal(map[string]cty.Value{"group_name": cty.StringVal("ops"), "security_ips": cty.UnknownVal(cty.Set(cty.String))}),
+		), ""},
 		{"unknown element skipped", cty.SetVal([]cty.Value{
 			cty.UnknownVal(groupType),
-			cty.ObjectVal(map[string]cty.Value{
-				"group_name":   cty.StringVal("default"),
-				"security_ips": cty.SetVal([]cty.Value{cty.StringVal("10.0.0.1")}),
-			}),
-		}), []string{"default"}},
+			entry(cty.StringVal("default"), cty.StringVal("10.0.0.1")),
+		}), ""},
 	}
 
-	sorted := func(in []string) string {
-		out := append([]string{}, in...)
-		sort.Strings(out)
-		return strings.Join(out, ",")
-	}
 	for _, c := range cases {
-		got, want := sorted(declaredPolardbSecurityGroupNames(c.in)), sorted(c.want)
-		if got != want {
-			t.Errorf("%s: got %q want %q", c.name, got, want)
+		err := validateDeclaredPolardbSecurityGroups(declaredPolardbSecurityGroups(c.in))
+		switch {
+		case c.wantErr == "" && err != nil:
+			t.Errorf("%s: unexpected error %v", c.name, err)
+		case c.wantErr != "" && err == nil:
+			t.Errorf("%s: want error containing %q, got nil", c.name, c.wantErr)
+		case c.wantErr != "" && !strings.Contains(err.Error(), c.wantErr):
+			t.Errorf("%s: want error containing %q, got %v", c.name, c.wantErr, err)
 		}
 	}
 }
