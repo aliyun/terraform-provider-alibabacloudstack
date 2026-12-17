@@ -135,6 +135,9 @@ resource "alibabacloudstack_ecs_instance" "default" {
 * `system_disk_size` - (选填) - 系统盘大小，单位 GiB。取值范围：[20, 500]。默认值为 {40, ImageSize} 中的最大值。
 * `system_disk_name` - (选填) - 系统盘的名称。更改此值会导致实例重启。
 * `system_disk_description` - (选填) - 系统盘的描述。更改此值会导致实例重启。
+* `system_disk_encrypted` - (选填, 布尔值, 变更时重建) - 是否加密系统盘。默认值为 `false`。当此值为 `true` 时必须设置 `system_disk_kms_key_id`，否则在下发创建请求之前即返回错误。变更 `system_disk_size` 会更换系统盘，此时加密参数一并下发，新系统盘仍保持加密。
+* `system_disk_kms_key_id` - (选填, 变更时重建) - 用于加密系统盘的 KMS 密钥 ID。当 `system_disk_encrypted` 设置为 `true` 时有效。该值与 `system_disk_encrypted` 均通过 DescribeDisks 返回的系统盘读取。
+* `system_disk_encrypt_algorithm` - (选填, 变更时重建) - 系统盘的加密算法。有效值：`sm4-128`, `aes-256`。默认值为 `aes-256`。仅当 `system_disk_encrypted` 设置为 `true` 时生效。读取时取自系统盘的 `acs:ecs:encryptAlgorithm` 标签，标签不存在时保留原值。
 * `data_disks` - (选填, 变更时重建) - 随实例一起创建的数据盘列表。每个数据盘支持以下属性：
   * `category` - (选填, 变更时重建) - 数据盘的类别。有效值：`cloud`, `cloud_efficiency`, `cloud_ssd`, `ephemeral_ssd`。默认值为 `cloud_efficiency`。
   * `size` - (必填, 变更时重建) - 数据盘的大小，单位 GiB。

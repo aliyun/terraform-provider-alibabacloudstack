@@ -135,6 +135,9 @@ The following arguments are supported:
 * `system_disk_size` - (Optional) Size of the system disk, measured in GiB. Value range: [20, 500]. Default is the maximum of {40, ImageSize}.
 * `system_disk_name` - (Optional) Name of the system disk. Changing this value will cause the instance to reboot.
 * `system_disk_description` - (Optional) Description of the system disk. Changing this value will cause the instance to reboot.
+* `system_disk_encrypted` - (Optional, Bool, ForceNew) Whether to encrypt the system disk. Default is `false`. `system_disk_kms_key_id` must be set when this value is `true`, otherwise the provider returns an error before the create request is sent. Changing `system_disk_size` replaces the system disk and the encryption arguments are passed along, so the new system disk remains encrypted.
+* `system_disk_kms_key_id` - (Optional, ForceNew) The ID of the KMS key used to encrypt the system disk. This parameter is valid when `system_disk_encrypted` is set to `true`. Both this value and `system_disk_encrypted` are read from the system disk returned by DescribeDisks.
+* `system_disk_encrypt_algorithm` - (Optional, ForceNew) The encryption algorithm of the system disk. Valid values: `sm4-128`, `aes-256`. Default is `aes-256`. This parameter is used only when `system_disk_encrypted` is set to `true`. On read it comes from the `acs:ecs:encryptAlgorithm` tag of the system disk, and keeps its previous value when the tag is absent.
 * `data_disks` - (Optional, ForceNew) A list of data disks created with the instance. Each data disk supports the following properties:
   * `category` - (Optional, ForceNew) The category of the data disk. Valid values: `cloud`, `cloud_efficiency`, `cloud_ssd`, `ephemeral_ssd`. Default is `cloud_efficiency`.
   * `size` - (Required, ForceNew) The size of the data disk in GiB.
