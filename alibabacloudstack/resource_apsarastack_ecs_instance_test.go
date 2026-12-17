@@ -6,6 +6,7 @@ import (
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/errmsgs"
 
 	"log"
+	"regexp"
 	"testing"
 
 	"strings"
@@ -951,4 +952,74 @@ var testAccInstanceCheckMap = map[string]string{
 	"status":                     "Running",
 	"internet_max_bandwidth_out": "0",
 	"force_delete":               NOSET,
+}
+
+func resourceInstanceSystemDiskNoKeyConfigDependence(name string) string {
+	return fmt.Sprintf(`
+%s
+
+%s
+
+%s
+
+variable "name" {
+	default = "%s"
+}
+`, SecurityGroupCommonTestCase, DataAlibabacloudstackImages, DataAlibabacloudstackInstanceTypes, name)
+}
+
+func TestAccAlibabacloudStackInstance_SystemDiskEncryptedWithoutKmsKey(t *testing.T) {
+	resourceId := "alibabacloudstack_instance.default"
+	rand := getAccTestRandInt(1000, 9999)
+	name := fmt.Sprintf("tf-testAcc%sEcsInstanceEncryptedNoKey%d", defaultRegionToTest, rand)
+	testAccConfig := resourceTestAccConfigFunc(resourceId, name, resourceInstanceSystemDiskNoKeyConfigDependence)
+
+	ResourceTest(t, resource.TestCase{
+		PreCheck: func() {
+			testAccPreCheck(t, resourceId)
+		},
+		Providers: testAccProviders,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"image_id":                      "aliyun_3_x86_64_20G_pro_alibase_20261104.vhd",
+					"security_groups":               []string{"${alibabacloudstack_ecs_securitygroup.default.id}"},
+					"instance_type":                 "${local.default_instance_type_id}",
+					"availability_zone":             "${data.alibabacloudstack_zones.default.zones.0.id}",
+					"system_disk_category":          "cloud_pperf",
+					"system_disk_size":              20,
+					"instance_name":                 "${var.name}",
+					"vswitch_id":                    "${alibabacloudstack_vpc_vswitch.default.id}",
+					"system_disk_encrypted":         true,
+					"system_disk_encrypt_algorithm": "aes-256",
+				}),
+				ExpectError: regexp.MustCompile(`system_disk_kms_key_id can not be empty`),
+			},
+		},
+	})
+}
+
+func TestAccAlibabacloudStackInstance_SystemDiskEncryptAlgorithmValidation(t *testing.T) {
+	instance := resourceAlibabacloudStackInstance().Schema["system_disk_encrypt_algorithm"]
+	disk := resourceAlibabacloudStackDisk().Schema["encrypt_algorithm"]
+	if instance == nil || instance.ValidateFunc == nil {
+		t.Fatal("system_disk_encrypt_algorithm must declare a ValidateFunc")
+	}
+	if disk == nil || disk.ValidateFunc == nil {
+		t.Fatal("ecs_disk encrypt_algorithm must declare a ValidateFunc")
+	}
+
+	for _, v := range []string{"aes-256", "sm4-128"} {
+		if _, errs := instance.ValidateFunc(v, "system_disk_encrypt_algorithm"); len(errs) != 0 {
+			t.Errorf("instance must accept %q, got %v", v, errs)
+		}
+		if _, errs := disk.ValidateFunc(v, "encrypt_algorithm"); len(errs) != 0 {
+			t.Errorf("disk must accept %q to keep the same algorithm domain as the instance, got %v", v, errs)
+		}
+	}
+	for _, v := range []string{"sm4", "AES-256", "SM4-128", "aes128", ""} {
+		if _, errs := instance.ValidateFunc(v, "system_disk_encrypt_algorithm"); len(errs) == 0 {
+			t.Errorf("instance must reject %q", v)
+		}
+	}
 }
