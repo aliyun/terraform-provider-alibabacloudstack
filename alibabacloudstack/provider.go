@@ -285,11 +285,11 @@ func stringToBool(value string) (bool, error) {
 
 func getDataSourcesMap() map[string]*schema.Resource {
 	maps := map[string]*schema.Resource{
-		"alibabacloudstack_account":                                          dataSourceAlibabacloudStackAccount(),
-		"alibabacloudstack_account_ascm_custom_role_arn":                     dataSourceAlibabacloudStackAccountAscmCustomRoleArn(),
-		"alibabacloudstack_aistudio_code_repos":                              dataSourceAlibabacloudStackAistudioCodeRepos(),
-		"alibabacloudstack_aistudio_images":                                  dataSourceAlibabacloudStackAistudioImages(),
-		"alibabacloudstack_aistudio_online_services":                         dataSourceAlibabacloudStackAistudioOnlineServices(),
+		"alibabacloudstack_account":                      dataSourceAlibabacloudStackAccount(),
+		"alibabacloudstack_account_ascm_custom_role_arn": dataSourceAlibabacloudStackAccountAscmCustomRoleArn(),
+		"alibabacloudstack_aistudio_code_repos":          dataSourceAlibabacloudStackAistudioCodeRepos(),
+		"alibabacloudstack_aistudio_images":              dataSourceAlibabacloudStackAistudioImages(),
+		// "alibabacloudstack_aistudio_online_services":                         dataSourceAlibabacloudStackAistudioOnlineServices(),
 		"alibabacloudstack_adb_cluster_types":                                dataSourceAlibabacloudStackAdbClusterTypes(),
 		"alibabacloudstack_adb_clusters":                                     dataSourceAlibabacloudStackAdbDbClusters(),
 		"alibabacloudstack_adb_zones":                                        dataSourceAlibabacloudStackAdbZones(),
@@ -681,11 +681,11 @@ func getDataSourcesMap() map[string]*schema.Resource {
 
 func getResourcesMap() map[string]*schema.Resource {
 	maps := map[string]*schema.Resource{
-		"alibabacloudstack_ess_scaling_configuration":              resourceAlibabacloudStackEssScalingConfiguration(),
-		"alibabacloudstack_aistudio_code_repo":                     resourceAlibabacloudStackAistudioCodeRepo(),
-		"alibabacloudstack_aistudio_image":                         resourceAlibabacloudStackAistudioImage(),
-		"alibabacloudstack_aistudio_image_version":                 resourceAlibabacloudStackAistudioImageVersion(),
-		"alibabacloudstack_aistudio_online_service":                resourceAlibabacloudStackAistudioOnlineService(),
+		"alibabacloudstack_ess_scaling_configuration": resourceAlibabacloudStackEssScalingConfiguration(),
+		"alibabacloudstack_aistudio_code_repo":        resourceAlibabacloudStackAistudioCodeRepo(),
+		"alibabacloudstack_aistudio_image":            resourceAlibabacloudStackAistudioImage(),
+		"alibabacloudstack_aistudio_image_version":    resourceAlibabacloudStackAistudioImageVersion(),
+		// "alibabacloudstack_aistudio_online_service":                resourceAlibabacloudStackAistudioOnlineService(),
 		"alibabacloudstack_adb_account":                            resourceAlibabacloudStackAdbAccount(),
 		"alibabacloudstack_adb_backup_policy":                      resourceAlibabacloudStackAdbBackupPolicy(),
 		"alibabacloudstack_adb_backuppolicy":                       resourceAlibabacloudStackAdbBackupPolicy(),
