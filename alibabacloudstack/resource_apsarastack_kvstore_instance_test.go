@@ -540,6 +540,7 @@ func TestAccAlibabacloudStackKVStoreInstance_cloudNativeMultiZone(t *testing.T) 
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
 						"instance_name":     name,
+						"vswitch_id":        CHECKSET,
 						"engine_version":    string(KVStore7Dot0),
 						"deploy_mode":       "CloudNative",
 						"shard_count":       "2",
