@@ -315,7 +315,6 @@ func TestAccAlibabacloudStackKVStoreInstance_cloudNative(t *testing.T) {
 			{
 				Config: testAccConfig(map[string]interface{}{
 					"instance_name":  "${var.name}",
-					"vswitch_id":     "${alibabacloudstack_vpc_vswitch.default.id}",
 					"instance_type":  "Redis",
 					"engine_version": string(KVStore7Dot0),
 					"deploy_mode":    "CloudNative",
@@ -392,6 +391,65 @@ func TestAccAlibabacloudStackKVStoreInstance_cloudNative(t *testing.T) {
 	})
 }
 
+func TestAccAlibabacloudStackKVStoreInstance_cloudNativeMultiZone(t *testing.T) {
+	var instance *r_kvstore.DBInstanceAttribute
+	resourceId := "alibabacloudstack_kvstore_instance.default"
+	ra := resourceAttrInit(resourceId, KVStoreInstanceCheckMap)
+	rc := resourceCheckInitWithDescribeMethod(resourceId, &instance, func() interface{} {
+		return &KvstoreService{testAccProvider.Meta().(*connectivity.AlibabacloudStackClient)}
+	}, "DescribeKVstoreInstance")
+	rac := resourceAttrCheckInit(rc, ra)
+	testAccCheck := rac.resourceAttrMapUpdateSet()
+
+	rand := getAccTestRandInt(10000, 99999)
+	name := fmt.Sprintf("tf-testAccKVStoreCloudNativeMultiZone%d", rand)
+	testAccConfig := resourceTestAccConfigFunc(resourceId, name, testAccKVStoreInstanceCloudNativeMultiZoneDependence)
+	ResourceTest(t, resource.TestCase{
+		PreCheck: func() {
+			testAccPreCheck(t, resourceId)
+		},
+		IDRefreshName:     resourceId,
+		Providers:         testAccProviders,
+		ExternalProviders: testAccExternalProviders,
+		CheckDestroy:      rac.checkResourceDestroy(),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"instance_name":     "${var.name}",
+					"vswitch_id":        "${alibabacloudstack_vpc_vswitch.default.id}",
+					"instance_type":     "Redis",
+					"engine_version":    string(KVStore7Dot0),
+					"deploy_mode":       "CloudNative",
+					"instance_class":    "${data.alibabacloudstack_kvstore_instance_classes.default.instance_classes.0.id}",
+					"shard_count":       2,
+					"replica_count":     1,
+					"link_mode":         "proxy",
+					"rw_split":          "close",
+					"node_type":         "double",
+					"zone_id":           "${data.alibabacloudstack_kvstore_zones.default.zones.0.multi_zone_ids[0]}",
+					"secondary_zone_id": "${data.alibabacloudstack_kvstore_zones.default.zones.0.multi_zone_ids[1]}",
+					"password":          "${random_password.password.0.result}",
+					"security_ips":      []string{"10.168.1.11", "10.168.1.12"},
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						"instance_name":     name,
+						"engine_version":    string(KVStore7Dot0),
+						"deploy_mode":       "CloudNative",
+						"shard_count":       "2",
+						"replica_count":     "1",
+						"link_mode":         "proxy",
+						"rw_split":          "close",
+						"node_type":         "double",
+						"secondary_zone_id": CHECKSET,
+						"security_ips.#":    "2",
+					}),
+				),
+			},
+		},
+	})
+}
+
 func testAccKVStoreInstanceMultiZoneDependence(name string) string {
 	return fmt.Sprintf(`
 variable "name" {
@@ -456,5 +514,42 @@ data "alibabacloudstack_kvstore_instance_classes" "default" {
   node_type      = "double"
   sorted_by      = "Memory"
 }
-`, name, VSwitchCommonTestCase, RandomPasswordTestCase(12, 2))
+`, name, DataZoneCommonTestCase, RandomPasswordTestCase(12, 2))
+}
+
+func testAccKVStoreInstanceCloudNativeMultiZoneDependence(name string) string {
+	return fmt.Sprintf(`
+variable "name" {
+    default = "%s"
+}
+
+data "alibabacloudstack_kvstore_zones" "default" {
+  multi = true
+}
+
+%s
+
+resource "alibabacloudstack_vpc_vswitch" "default" {
+  vswitch_name = "${var.name}_vsw"
+  vpc_id = "${alibabacloudstack_vpc_vpc.default.id}"
+  cidr_block = "172.16.1.0/24"
+  zone_id = "${data.alibabacloudstack_kvstore_zones.default.zones.0.multi_zone_ids[0]}"
+  lifecycle {
+      ignore_changes = [
+        tags
+      ]
+  }
+}
+
+%s
+
+data "alibabacloudstack_kvstore_instance_classes" "default" {
+  engine         = "Redis"
+  engine_version = "7.0"
+  architecture   = "cluster"
+  edition_type   = "enterprise"
+  node_type      = "double"
+  sorted_by      = "Memory"
+}
+`, name, VpcCommonTestCase, RandomPasswordTestCase(12, 2))
 }

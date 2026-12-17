@@ -305,7 +305,13 @@ func resourceAlibabacloudStackKVStoreInstanceCreate(d *schema.ResourceData, meta
 		request["ShardCount"] = v.(int)
 	}
 	if v, ok := d.GetOk("replica_count"); ok {
-		request["ReplicaCount"] = v.(int)
+		if _, hasSecondary := d.GetOk("secondary_zone_id"); hasSecondary && v.(int) > 0 {
+			// 多 AZ CloudNative 模式：ReplicaCount 必须为 0，副本通过 SlaveReplicaCount 传递
+			request["ReplicaCount"] = 0
+			request["SlaveReplicaCount"] = v.(int)
+		} else {
+			request["ReplicaCount"] = v.(int)
+		}
 	}
 	if v, ok := d.GetOk("link_mode"); ok {
 		request["LinkMode"] = v.(string)
