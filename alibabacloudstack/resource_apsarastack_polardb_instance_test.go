@@ -5,9 +5,13 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"regexp"
+	"sort"
+	"strings"
 	"testing"
 
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
+	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )
@@ -284,13 +288,46 @@ func TestAccAlibabacloudStackPolardbInstanceSecurityGroups(t *testing.T) {
 				Config: testAccConfig(map[string]interface{}{
 					"security_groups": []map[string]interface{}{
 						{"group_name": "default", "security_ips": []string{"10.168.1.1", "100.69.7.112"}},
+						{"group_name": "testgroup", "security_ips": []string{"192.168.1.1", "192.168.1.2"}},
+						{"group_name": "testgroup2", "security_ips": []string{"10.20.30.40"}},
 					},
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(map[string]string{
+						ForceSleep:                         "20",
+						"security_groups.#":                "3",
+						"security_groups.2.group_name":     CHECKSET,
+						"security_groups.2.security_ips.#": CHECKSET,
+						"security_groups.0.group_name":     "#REMOVEKEY",
+						"security_groups.1.group_name":     "#REMOVEKEY",
+						"security_groups.1.security_ips.#": "#REMOVEKEY",
+					}),
+				),
+			},
+			{
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`security_groups must include the "default" whitelist group`),
+				Config: testAccConfig(map[string]interface{}{
+					"security_groups": []map[string]interface{}{
+						{"group_name": "testgroup", "security_ips": []string{"192.168.1.1", "192.168.1.2"}},
+						{"group_name": "testgroup2", "security_ips": []string{"10.20.30.40"}},
+					},
+				}),
+			},
+			{
+				Config: testAccConfig(map[string]interface{}{
+					"security_groups": []map[string]interface{}{
+						{"group_name": "default", "security_ips": []string{"10.168.1.1", "100.69.7.112"}},
+					},
+				}),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheck(map[string]string{
+						ForceSleep:                         "20",
 						"security_groups.#":                "1",
 						"security_groups.1.group_name":     "#REMOVEKEY",
 						"security_groups.1.security_ips.#": "#REMOVEKEY",
+						"security_groups.2.group_name":     "#REMOVEKEY",
+						"security_groups.2.security_ips.#": "#REMOVEKEY",
 					}),
 				),
 			},
@@ -739,4 +776,55 @@ var PolardbinstanceBasicMap = map[string]string{
 	"zone_id":             CHECKSET,
 	"connection_string":   CHECKSET,
 	"port":                CHECKSET,
+}
+
+func TestDeclaredPolardbSecurityGroupNames(t *testing.T) {
+	groupType := cty.Object(map[string]cty.Type{
+		"group_name":   cty.String,
+		"security_ips": cty.Set(cty.String),
+	})
+	var groupListOfSlice func(names []cty.Value) []cty.Value
+	groupListOf := func(names ...cty.Value) cty.Value {
+		return cty.SetVal(groupListOfSlice(names))
+	}
+	groupListOfSlice = func(names []cty.Value) []cty.Value {
+		out := make([]cty.Value, 0, len(names))
+		for _, n := range names {
+			out = append(out, cty.ObjectVal(map[string]cty.Value{
+				"group_name":   n,
+				"security_ips": cty.SetVal([]cty.Value{cty.StringVal("10.0.0.1")}),
+			}))
+		}
+		return out
+	}
+
+	cases := []struct {
+		name string
+		in   cty.Value
+		want []string
+	}{
+		{"null", cty.NullVal(cty.Set(groupType)), nil},
+		{"empty list", cty.SetValEmpty(groupType), nil},
+		{"default and custom", groupListOf(cty.StringVal("default"), cty.StringVal("testgroup")), []string{"default", "testgroup"}},
+		{"custom only", groupListOf(cty.StringVal("testgroup")), []string{"testgroup"}},
+		{"unknown element skipped", cty.SetVal([]cty.Value{
+			cty.UnknownVal(groupType),
+			cty.ObjectVal(map[string]cty.Value{
+				"group_name":   cty.StringVal("default"),
+				"security_ips": cty.SetVal([]cty.Value{cty.StringVal("10.0.0.1")}),
+			}),
+		}), []string{"default"}},
+	}
+
+	sorted := func(in []string) string {
+		out := append([]string{}, in...)
+		sort.Strings(out)
+		return strings.Join(out, ",")
+	}
+	for _, c := range cases {
+		got, want := sorted(declaredPolardbSecurityGroupNames(c.in)), sorted(c.want)
+		if got != want {
+			t.Errorf("%s: got %q want %q", c.name, got, want)
+		}
+	}
 }

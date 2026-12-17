@@ -1,7 +1,9 @@
 package alibabacloudstack
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"regexp"
 	"strconv"
@@ -11,6 +13,7 @@ import (
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/connectivity"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/errmsgs"
 	"github.com/aliyun/terraform-provider-alibabacloudstack/alibabacloudstack/helper/hashcode"
+	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
@@ -345,7 +348,53 @@ func resourceAlibabacloudStackPolardbInstance() *schema.Resource {
 		},
 	}
 	setResourceFunc(resource, resourceAlibabacloudStackPolardbInstanceCreate, resourceAlibabacloudStackPolardbInstanceRead, resourceAlibabacloudStackPolardbInstanceUpdate, resourceAlibabacloudStackPolardbInstanceDelete)
+	resource.CustomizeDiff = resourceAlibabacloudStackPolardbInstanceCustomizeDiff
 	return resource
+}
+
+// declaredPolardbSecurityGroupNames returns the group names a user wrote into the
+// security_groups configuration. Unknown or absent elements are skipped so that a
+// configuration depending on unresolved values is never rejected here.
+func declaredPolardbSecurityGroupNames(groups cty.Value) []string {
+	if groups.IsNull() || !groups.IsKnown() {
+		return nil
+	}
+
+	names := make([]string, 0, groups.LengthInt())
+	for _, group := range groups.AsValueSlice() {
+		if group.IsNull() || !group.IsKnown() {
+			continue
+		}
+		groupName := group.GetAttr("group_name")
+		if groupName.IsNull() || !groupName.IsKnown() {
+			continue
+		}
+		names = append(names, groupName.AsString())
+	}
+	return names
+}
+
+// resourceAlibabacloudStackPolardbInstanceCustomizeDiff rejects a security_groups list that
+// leaves out the default group. The default group always exists on the instance and can never
+// be deleted, so a list without it can never converge: Read keeps reporting it while the
+// configuration omits it, which would leave the resource permanently planning a change.
+func resourceAlibabacloudStackPolardbInstanceCustomizeDiff(_ context.Context, d *schema.ResourceDiff, meta interface{}) error {
+	rawConfig := d.GetRawConfig()
+	if rawConfig.IsNull() || !rawConfig.Type().IsObjectType() {
+		return nil
+	}
+
+	names := declaredPolardbSecurityGroupNames(rawConfig.GetAttr("security_groups"))
+	if len(names) == 0 {
+		return nil
+	}
+	for _, name := range names {
+		if name == "default" {
+			return nil
+		}
+	}
+
+	return fmt.Errorf("security_groups must include the \"default\" whitelist group, because it always exists on the instance and cannot be deleted")
 }
 
 func resourceAlibabacloudStackPolardbInstanceCreate(d *schema.ResourceData, meta interface{}) error {
