@@ -61,6 +61,8 @@ description: |-
   * `instance_name` - (选填) - 字段`instance_name`已被废弃，将在未来的版本中移除，请改用新字段`db_instance_description`。
   * `db_instance_description` - (选填) - 数据库实例的描述。
   * `security_ip_mode` - (选填) - 实例的安全IP模式。
+  * `security_ips` - (选填, 已废弃) - `default` 白名单组内的IP地址列表，与 `security_groups` 互斥，两者只能配置其一。除 `default` 以外的白名单组不会由该字段创建或删除，但仍会通过 `security_groups` 属性如实展示。字段`security_ips`已被废弃，将在版本 3.21.0 中移除，请改用新字段`security_groups`。注意：在本版本之前 `security_ips` 上报的是所有非隐藏白名单组的并集，因此对存在额外白名单组的实例，升级 provider 后可能出现一次性的计划差异，执行前请先检查 plan 结果。
+  * `security_groups` - (选填) - 实例的全量白名单组集合，与 `security_ips` 互斥。每项包含 `group_name` 和 `security_ips`。`group_name` 只能使用字母、数字和下划线且不可为空；名为 `default` 的组始终存在且不可删除。`security_ips` 为空时回退为 `127.0.0.1`，因为每个组至少需要一个地址。写入规则：`default` 组不传 `ModifyMode`（覆盖），实例上尚不存在的组以 `ModifyMode=Append` 创建，实例上存在但未出现在配置中的组以 `ModifyMode=Delete` 删除。`DBInstanceIPArrayAttribute` 为 `hidden` 的系统托管组不会读入该字段，也不会由其变更。
   * `maintain_time` - (选填) - 实例可维护时间段，是UTC时间，+8小时才是控制台上显示的可维护时间段。
   * `role_arn` - (选填) - 主账号授权POLARDB云服务账号访问KMS权限的全局资源描述符(ARN)。您可以通过[CheckCloudResourceAuthorized](~~446261~~)接口查看ARN信息。
   * `parameters` - (选填) 实例内核参数配置。

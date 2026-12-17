@@ -218,6 +218,7 @@ func resourceAlibabacloudStackPolardbInstance() *schema.Resource {
 				Elem:          &schema.Schema{Type: schema.TypeString},
 				Computed:      true,
 				Optional:      true,
+				Deprecated:    "Field 'security_ips' is deprecated and will be removed in version 3.21.0. It manages only the 'default' whitelist group; please use new field 'security_groups' to manage all whitelist groups instead.",
 				ConflictsWith: []string{"security_groups"},
 			},
 			"security_groups": {
