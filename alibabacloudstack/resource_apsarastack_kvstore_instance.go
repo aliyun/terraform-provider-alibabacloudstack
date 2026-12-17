@@ -306,7 +306,7 @@ func resourceAlibabacloudStackKVStoreInstanceCreate(d *schema.ResourceData, meta
 	}
 	if v, ok := d.GetOk("replica_count"); ok {
 		if _, hasSecondary := d.GetOk("secondary_zone_id"); hasSecondary && v.(int) > 0 {
-			// 多 AZ CloudNative 模式：ReplicaCount 必须为 0，副本通过 SlaveReplicaCount 传递
+			// Multi-AZ CloudNative mode: ReplicaCount must be 0, replicas are passed through SlaveReplicaCount
 			request["ReplicaCount"] = 0
 			request["SlaveReplicaCount"] = v.(int)
 		} else {

@@ -838,7 +838,7 @@ func resourceAlibabacloudStackPolardbInstanceUpdate(d *schema.ResourceData, meta
 			newMap[group["group_name"].(string)] = group["security_ips"].(*schema.Set)
 		}
 
-		// 删除：在旧配置中但不在新配置中（default 组不可删除）
+		// Delete: present in the old configuration but missing from the new one (the default group can never be deleted)
 		for groupName := range oldMap {
 			if _, ok := newMap[groupName]; !ok {
 				if groupName == "default" {
@@ -852,7 +852,7 @@ func resourceAlibabacloudStackPolardbInstanceUpdate(d *schema.ResourceData, meta
 			}
 		}
 
-		// 新增/修改
+		// Create/Update
 		for groupName, newIps := range newMap {
 			ipList := expandStringList(newIps.List())
 			ipstr := strings.Join(ipList[:], COMMA_SEPARATED)
@@ -860,7 +860,7 @@ func resourceAlibabacloudStackPolardbInstanceUpdate(d *schema.ResourceData, meta
 				ipstr = LOCAL_HOST_IP
 			}
 			if oldIps, ok := oldMap[groupName]; ok {
-				// 修改已有组：IP 发生变化时覆盖
+				// Update an existing group: overwrite it when its addresses changed
 				if !oldIps.Equal(newIps) {
 					modifyMode := ""
 					if err := PolardbService.ModifyDBSecurityIps(d, client, ipstr, groupName, modifyMode); err != nil {
@@ -868,7 +868,7 @@ func resourceAlibabacloudStackPolardbInstanceUpdate(d *schema.ResourceData, meta
 					}
 				}
 			} else {
-				// 新增组
+				// Create a new group
 				modifyMode := "Append"
 				if groupName == "default" {
 					modifyMode = ""
