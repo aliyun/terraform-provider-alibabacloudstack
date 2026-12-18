@@ -17,9 +17,11 @@ import (
 func init() {
 	resource.AddTestSweepers("alibabacloudstack_disk", &resource.Sweeper{
 		Name: "alibabacloudstack_disk",
-		F: func(region string) error { return SweeperFunc(
-			sweeperEntry{fn: testSweepDisks, precise: []string{"tf-testAccDisk"}, broad: broadPrefixes, fatal: true},
-		) },
+		F: func(region string) error {
+			return SweeperFunc(
+				sweeperEntry{fn: testSweepDisks, precise: []string{"tf-testAccDisk"}, broad: broadPrefixes, fatal: true},
+			)
+		},
 	})
 }
 
@@ -29,7 +31,6 @@ func testSweepDisks(prefixes []string) error {
 		return fmt.Errorf("error getting AlibabacloudStack client: %s", err)
 	}
 	client := rawClient.(*connectivity.AlibabacloudStackClient)
-
 
 	var disks []ecs.Disk
 	req := ecs.CreateDescribeDisksRequest()
