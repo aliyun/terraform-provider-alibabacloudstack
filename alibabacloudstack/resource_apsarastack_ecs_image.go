@@ -145,7 +145,7 @@ func resourceAlibabacloudStackImageCreate(d *schema.ResourceData, meta interface
 	request.ImageName = d.Get("image_name").(string)
 	request.Description = d.Get("description").(string)
 
-	err := resource.Retry(30*time.Minute, func() *resource.RetryError {
+	err := resource.Retry(d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
 		raw, err := client.WithEcsClient(func(ecsClient *ecs.Client) (interface{}, error) {
 			return ecsClient.CreateImage(request)
 		})
