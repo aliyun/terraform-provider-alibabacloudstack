@@ -1,3 +1,17 @@
+# 3.18.39
+
+## Fixed
+
+1. Fixed resources that failed to reach their final state right after creation. The post-create read retry only continued when the read call returned an error, so a read implementation that signals "not found" by clearing the resource ID and returning success - the common pattern in this provider - broke out of the retry at once and Terraform reported `Root resource was present, but now absent`: the resource existed in the cloud but was never saved to state. That case now follows the existing retry schedule, up to 5 attempts 5 seconds apart, and when the ID is still empty after the retries are exhausted the provider makes a best-effort delete (the outcome of that delete is not reported) and then fails with `read resource after create returned empty id` instead of leaving it unmanaged. This applies to every resource created through the provider's shared create wrapper
+2. Fixed `Root resource was present, but now absent`, or a one-off plan difference, on the first `terraform plan` after creating an `alibabacloudstack_ecs_disk`. The list query cache can still be catching up after the disk reaches `Available`, so the read that followed was treated as NotFound. Creation now waits a further 15 seconds after the disk becomes available before returning, which adds 15 seconds to every `alibabacloudstack_ecs_disk` create
+3. Fixed `alibabacloudstack_ecs_image` where `DescribeImages` could not yet see a newly created image because the query cache lagged behind the `CreateImage` response. Before waiting for the image to move from `Creating` to `Available`, the provider now polls until the image is queryable, retrying every 10 seconds within the create timeout
+
+## Changes
+
+1. The create request stage of `alibabacloudstack_ecs_image` now honours the `timeouts { create = ... }` setting. It used to be pinned at 30 minutes, so a custom create timeout had no effect there. The default is still 30 minutes, but changing that timeout now affects all three stages: the create request retry, the new queryability poll, and the subsequent state wait
+
+---
+
 # 3.18.38
 
 ## Added

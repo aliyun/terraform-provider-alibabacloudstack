@@ -1,3 +1,17 @@
+# 3.18.39
+
+## 修复
+
+1. 修复资源创建成功后无法进入最终状态的问题：创建后的读取重试此前只在接口返回错误时才继续重试，若资源的读取实现按本 provider 的通用写法把"查不到"处理为清空资源 ID 并返回成功，重试循环会立刻跳出，Terraform 随即报 `Root resource was present, but now absent`——资源已在云上创建，却没有写入状态。现在这种情况同样沿用既有的重试节奏（最多 5 次、每次间隔 5 秒）继续读取；重试耗尽后 ID 仍为空时，先尽力触发一次删除（删除本身的结果不影响该报错）再报错 `read resource after create returned empty id`，不再留下未纳管资源。该调整作用于所有使用 provider 通用创建包装的资源
+2. 修复新建 `alibabacloudstack_ecs_disk` 后首次 `terraform plan` 报 `Root resource was present, but now absent` 或出现一次性差异的问题：云盘进入 `Available` 后列表查询接口的缓存可能仍未同步完毕，紧随其后的读取因此被判定为 NotFound。现在创建流程在等到云盘可用之后固定再等 15 秒才返回，`alibabacloudstack_ecs_disk` 的创建耗时会相应增加 15 秒
+3. 修复新建 `alibabacloudstack_ecs_image` 后镜像查询接口缓存滞后的问题：`CreateImage` 返回后 `DescribeImages` 可能暂时查不到该镜像。现在进入 `Creating` → `Available` 状态等待之前，会先在 create 超时范围内轮询镜像是否可查询，NotFound 时每 10 秒重试一次
+
+## 变更
+
+1. `alibabacloudstack_ecs_image` 的创建请求阶段改为遵循 `timeouts { create = ... }` 声明：此前该阶段写死 30 分钟，自定义 create 超时在此阶段不生效；默认值仍为 30 分钟，但现在调整该超时会同时影响创建请求重试、新增的镜像可查询轮询以及后续的状态等待三个阶段
+
+---
+
 # 3.18.38
 
 ## 新增
