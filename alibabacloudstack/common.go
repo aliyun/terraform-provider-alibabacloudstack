@@ -1220,6 +1220,14 @@ func setResourceFunc(resource *schema.Resource, createFunc schema.CreateFunc, re
 				retry--
 				continue
 			}
+			// If Read returned nil but cleared the ID (e.g. NotFound), the resource
+			// may still be syncing on the backend. Continue retrying instead of
+			// letting Terraform report "Root resource was present, but now absent".
+			if d.Id() == "" {
+				time.Sleep(time.Second * 5)
+				retry--
+				continue
+			}
 			break
 		}
 		if err != nil {
@@ -1227,6 +1235,12 @@ func setResourceFunc(resource *schema.Resource, createFunc schema.CreateFunc, re
 			time.Sleep(time.Duration(1) * time.Second)
 			resource.DeleteContext(ctx, d, meta)
 			return diag.FromErr(err)
+		}
+		if d.Id() == "" {
+			// If creation succeeds but reading returns empty id, tf will not reach final state. To avoid residual resources, trigger deletion
+			time.Sleep(time.Duration(1) * time.Second)
+			resource.DeleteContext(ctx, d, meta)
+			return diag.Errorf("read resource after create returned empty id")
 		}
 		return nil
 	}

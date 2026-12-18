@@ -2,6 +2,7 @@ package alibabacloudstack
 
 import (
 	"errors"
+	"log"
 	"os"
 	"time"
 
@@ -220,7 +221,13 @@ func resourceAlibabacloudStackDiskCreate(d *schema.ResourceData, meta interface{
 	if err := ecsService.WaitForDisk(d.Id(), Available, DefaultTimeout); err != nil {
 		return errmsgs.WrapError(err)
 	}
-	
+
+	// Wait for list-query API cache to sync before returning,
+	// otherwise Read may get NotFound due to cache inconsistency,
+	// causing 'Root resource was present, but now absent'.
+	log.Printf("[DEBUG] resourceAlibabacloudStackDiskCreate: sleeping 15s for API cache sync, id=%s", d.Id())
+	time.Sleep(15 * time.Second)
+
 	return nil
 }
 
