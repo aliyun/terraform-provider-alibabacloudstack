@@ -173,6 +173,24 @@ func resourceAlibabacloudStackImageCreate(d *schema.ResourceData, meta interface
 		return err
 	}
 
+	// Wait for the image to be queryable before entering state polling.
+	// The list-query API cache may lag, causing DescribeImages to return
+	// NotFound immediately after creation.
+	err = resource.Retry(d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
+		_, err := ecsService.DescribeImageById(d.Id())
+		if err != nil {
+			if errmsgs.NotFoundError(err) {
+				time.Sleep(10 * time.Second)
+				return resource.RetryableError(err)
+			}
+			return resource.NonRetryableError(err)
+		}
+		return nil
+	})
+	if err != nil {
+		return errmsgs.WrapError(err)
+	}
+
 	stateConf := BuildStateConfByTimes([]string{"Creating", ""}, []string{"Available"}, d.Timeout(schema.TimeoutCreate), 10*time.Second, ecsService.ImageStateRefreshFunc(d.Id(), []string{"CreateFailed", "UnAvailable"}), 200)
 	if _, err := stateConf.WaitForState(); err != nil {
 		return errmsgs.WrapErrorf(err, errmsgs.IdMsg, d.Id())
