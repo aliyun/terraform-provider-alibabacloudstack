@@ -170,8 +170,10 @@ func TestAccAlibabacloudStackDisk_basic(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config: testAccConfig(map[string]interface{}{
-					"zone_id": "${data.alibabacloudstack_zones.default.zones.0.id}",
-					"size":    "50",
+					"zone_id":              "${data.alibabacloudstack_zones.default.zones.0.id}",
+					"size":                 "50",
+					"category":             "cloud_sperf",
+					"enable_auto_snapshot": "false",
 				}),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheck(nil),
@@ -394,5 +396,5 @@ var testAccCheckResourceDiskBasicMap = map[string]string{
 	"status":               string(Available),
 	"delete_auto_snapshot": "false",
 	"delete_with_instance": "false",
-	"enable_auto_snapshot": "false",
+	"enable_auto_snapshot": CHECKSET,
 }
