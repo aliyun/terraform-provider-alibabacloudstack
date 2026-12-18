@@ -1,6 +1,7 @@
 package alibabacloudstack
 
 import (
+	"log"
 	"strconv"
 	"time"
 
@@ -176,10 +177,13 @@ func resourceAlibabacloudStackImageCreate(d *schema.ResourceData, meta interface
 	// Wait for the image to be queryable before entering state polling.
 	// The list-query API cache may lag, causing DescribeImages to return
 	// NotFound immediately after creation.
+	imageRetryCount := 0
 	err = resource.Retry(d.Timeout(schema.TimeoutCreate), func() *resource.RetryError {
 		_, err := ecsService.DescribeImageById(d.Id())
 		if err != nil {
 			if errmsgs.NotFoundError(err) {
+				imageRetryCount++
+				log.Printf("[DEBUG] resourceAlibabacloudStackImageCreate: image not found, retry count=%d, id=%s", imageRetryCount, d.Id())
 				time.Sleep(10 * time.Second)
 				return resource.RetryableError(err)
 			}
